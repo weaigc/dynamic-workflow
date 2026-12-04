@@ -3028,7 +3028,7 @@ var require_package = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "@byted/dynamic-workflow",
-      version: "2.3.0",
+      version: "2.4.0",
       description: "Dynamic workflow engine driven by typed Mermaid flowcharts",
       main: "dist/index.js",
       types: "dist/index.d.ts",
@@ -3123,6 +3123,27 @@ You are authoring a **Dynamic Workflow** definition \u2014 a single Markdown fil
 
 > ${description}
 
+## Select a route and its evidence
+
+Choose the route from the requested outcome and the observed facts. For an
+ambiguous name, establish the subject from the repository or a primary source
+before committing to the rest of the plan. Mention the route and the observable
+done condition in Task scope. For a mixed task, compose only the necessary stages.
+
+| Route | Useful stages | Evidence to require in Acceptance |
+|-------|---------------|-----------------------------------|
+| Investigation | Identify the subject, collect sources, answer the question | Cite primary sources or file locations for material claims. Distinguish observations from inference and identify unresolved questions. |
+| Bug fix | Capture the failure, locate its cause, repair, repeat the check | Record the triggering input and observed failure, then the outcome of the same check after repair. If reproduction is unavailable, document the gap and strongest available evidence. |
+| Feature | Define the user's scenario, implement, exercise the normal entry point | Capture what a user can observe for the requested scenario and any relevant failure case. |
+| Refactoring | Identify the behavior to preserve, change structure, compare | Exercise the same representative inputs before and after; record outputs and relevant side effects. |
+| Performance | Establish a baseline, identify a bottleneck, change, remeasure | Record workload, environment, metric and units. Compare repeated measurements under equivalent conditions and check correctness. |
+
+Translate the selected evidence into named Acceptance items on the nodes that
+produce it. Use Checks for properties the engine can actually verify. A saved
+log can establish that a run occurred; judging its meaning may require review.
+A small task may need just one execution node. When evidence changes the route,
+revise the remaining plan and revalidate it before proceeding.
+
 ## Authoring requirements
 
 Produce ONE \`.md\` file with exactly this structure:
@@ -3180,7 +3201,7 @@ Produce ONE \`.md\` file with exactly this structure:
 
 ## After authoring
 
-Validate the file with \`doctor <file.md>\` and fix all errors before use. Run \`status <file.md> --json\` and present \`display.markdown\` verbatim before execution; the program generates all status colors, emojis, and the legend. \`view <file.md>\` generates the corresponding HTML preview. After each \`run\` or successful \`submit\`, present its updated \`display.markdown\` verbatim; do not infer or rewrite status. Once the user has requested execution, show the preview and begin automatically without routine confirmation. Authoring-only requests stop before \`run\`.
+Validate the file with \`doctor <file.md>\` and fix all errors before use. Run \`status <file.md> --image --json\` and display the SVG at \`imagePath\`. After each successful run or submission, refresh the image with \`status <session-id> --image --json\`. Once the user has requested execution, show the preview and begin automatically without routine confirmation. Authoring-only requests stop before \`run\`.
 
 Now author the workflow.md for the request above.`;
 }

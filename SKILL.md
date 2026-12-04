@@ -13,6 +13,16 @@ A workflow engine driven by **typed Mermaid flowcharts** in a single `.md` file.
 Write the graph once; the CLI orchestrates execution, tracks state with verified
 evidence, and generates HTML reports.
 
+## Choose a task route
+
+When authoring a workflow, run `create "<request>"` for the task routes and their
+evidence requirements. Identify an ambiguous subject before selecting a route.
+Use investigation for questions, bug fix for defects, feature for new behavior,
+refactoring for behavior-preserving changes, and performance for measured
+improvements. Translate the chosen route into named Acceptance items. Combine
+stages for mixed tasks and keep small workflows short. This guidance is built
+into the CLI and works without a separate pstack installation.
+
 ## Goal mode (目标模式)
 
 When the user explicitly requests "目标模式", "goal mode", "自主完成", "全程自主",
