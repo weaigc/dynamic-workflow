@@ -70,31 +70,18 @@ without asking for routine confirmation. Once the workflow is authored and
 validated with `doctor`, run:
 
 ```bash
-node "$DW_CLI" status workflow.md --json
+node "$DW_CLI" status workflow.md --image --json
 ```
 
-**Display `display.markdown` verbatim in user-visible output.** It already contains
-the complete Mermaid block, status emoji, colors, and legend. Do not
-redraw the graph, infer completion, select colors, add emoji, or rewrite its
-content. The non-JSON `status` output is the same ready-to-display Markdown.
-`status` is read-only: it creates no session, opens no attempts, runs no checks,
-and does not change the workflow or session ledger.
+Embed the program-generated SVG from `imagePath` in the conversation. The CLI
+draws the graph, colors, and status emoji. After every successful `run` or
+`submit`, call `status <session-id> --image --json` and embed the updated image.
+If the host cannot show SVG images, provide the generated image file and show
+`display.markdown` verbatim as a fallback.
 
-After every successful `run` or `submit`, present its returned `display.markdown`
-verbatim before doing more work. Submission alone does not complete a node:
-a passing draft stays in progress until `run` verifies and seals it. To inspect
-any session, including paused or finished ones, use `status <session-id> --json`;
-do not advance a session just to refresh its diagram. `view <file.md|session-id>
---json` also returns the same `display` and generates an HTML report using its
-Mermaid, so the agent never has to derive display status itself.
-
-When the host renders Mermaid Markdown, emit the generated Markdown directly.
-If the host requires HTML tools, render `display.mermaid` unchanged with the
-program's `display.legend`, using `html_preview` then `html_render` when available;
-this changes only the presentation container. A saved file or link alone does
-not satisfy the display requirement. On rendering failure, try another available
-visual renderer; explain a remaining renderer limitation and continue authorized
-work rather than waiting for routine confirmation.
+`status` never advances a session. With `--image` it writes an SVG in a fresh
+temporary directory. A passing draft stays in progress until `run` verifies
+and seals it. Use `view` for the full HTML report.
 
 Automatically start work within the user-authorized scope. Authoring-only
 requests end with the validated definition and generated preview. Respect any
@@ -116,7 +103,7 @@ to produce declared inputs. Keep the original workflow snapshot and session
 JSON intact.
 
 Run `doctor <revised.md> --json` and resolve validation errors. Then run
-`status <revised.md> --json`, show the returned `display.markdown` verbatim,
+`status <revised.md> --image --json`, embed the returned image,
 and start with `run <revised.md> --json`. Continue using the prompts, acceptance
 checks, and branches returned by the engine. Changes within the authorized
 scope can proceed immediately. Significant scope changes require clarification.
@@ -292,10 +279,9 @@ Each `run` returns a derived `plan` with node ID, label, type, visits and status
 
 ## Execution loop
 
-Before step 2, run `status workflow.md --json` and emit `display.markdown` verbatim.
-After showing it, proceed directly through the execution loop without a routine
-confirmation pause. Emit the returned `display.markdown` after each successful
-`run` and `submit`; the program owns the diagram and all status formatting.
+Before step 2, run `status workflow.md --image --json` and embed the image.
+Proceed through the execution loop and refresh the image after each successful
+`run` and `submit`.
 
 ```
 1. doctor workflow.md          # validate + generate workflowId

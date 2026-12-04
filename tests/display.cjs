@@ -47,6 +47,15 @@ try {
   assert.doesNotMatch(preview.display.markdown, /未开始|已完成|进行中|失败|暂停|阻塞|跳过|停止/);
   assert.match(preview.display.mermaid, /fill:#fef9c3/);
   checks.push('pre-execution status is deterministic and creates no session or workflow writes');
+  const previewImage = call(['status', file, '--image']);
+  const previewSvg = fs.readFileSync(previewImage.imagePath, 'utf8');
+  fs.rmSync(path.dirname(previewImage.imagePath), { recursive: true });
+  assert.match(previewSvg, /^<svg/);
+  assert.match(previewSvg, /Work · ⏳/);
+  assert.match(previewSvg, /fill="#f1f5f9"/);
+  assert.equal(fs.existsSync(sessions), false);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+
 
   let r = call(['run', file]);
   assert.equal(status(r.display, 'START'), 'done');
@@ -54,6 +63,14 @@ try {
   assert.equal(status(r.display, 'DONE'), 'todo');
   const snapshot = fs.readFileSync(r.stateFile, 'utf8');
   assert.deepEqual(call(['status', r.sessionId]).display, r.display);
+  const runningImage = call(['status', r.sessionId, '--image']);
+  const runningSvg = fs.readFileSync(runningImage.imagePath, 'utf8');
+  fs.rmSync(path.dirname(runningImage.imagePath), { recursive: true });
+  assert.match(runningSvg, /Work · 🔄/);
+  assert.match(runningSvg, /Start · ✅/);
+  assert.match(runningSvg, /fill="#dbeafe"/);
+  checks.push('standalone SVG follows preview and session state without advancing the workflow');
+
   assert.equal(fs.readFileSync(r.stateFile, 'utf8'), snapshot);
   assert.equal(JSON.parse(snapshot).display, undefined);
   const draft = submit(r);

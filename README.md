@@ -35,7 +35,7 @@ node "$DW_CLI" run workflow.md --json
 
 `create` 生成用于编写工作流的提示词，之后由 agent 编写 Markdown 定义。`run` 输出当前节点的任务和 attempt ID；agent 完成任务后通过 `submit` 交付产物及验证命令，再继续推进。完整格式、并行、验收及暂停协议见 [SKILL.md](SKILL.md)。
 
-每项任务执行前，先运行 `status workflow.md --json`，将程序返回的 `display.markdown` 原样呈现给使用者，然后自动开始已授权的工作，无需等待确认。该字段包含完整 Mermaid 图、状态 emoji、颜色 和图例，AI 只负责原样展示。后续每次成功的 `run`、`submit` 都返回更新后的 `display`；`status <session-id>` 可只读刷新，`view` 也使用相同的图。新任务或方案发生实质变化时，先生成并展示准确的流程再执行；仅要求编写工作流时，完成定义和预览即可。
+执行前运行 `status workflow.md --image --json`，直接展示 `imagePath` 指向的 SVG。每次成功运行或提交后，使用 `status <session-id> --image --json` 刷新图片。SVG 由 CLI 离线生成。
 
 程序统一分配：黄色「✅」、灰色「⏳」、蓝色「🔄」、红色「❌」；暂停或阻塞标红并写「🚧」，跳过标灰并写「⏭️」。只有推进时通过验证并封存证据才将执行节点标为完成，提交通过草稿仍显示进行中。
 
