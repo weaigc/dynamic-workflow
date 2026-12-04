@@ -74,7 +74,7 @@ node "$DW_CLI" status workflow.md --json
 ```
 
 **Display `display.markdown` verbatim in user-visible output.** It already contains
-the complete Mermaid block, status labels, colors, emoji, and legend. Do not
+the complete Mermaid block, status emoji, colors, and legend. Do not
 redraw the graph, infer completion, select colors, add emoji, or rewrite its
 content. The non-JSON `status` output is the same ready-to-display Markdown.
 `status` is read-only: it creates no session, opens no attempts, runs no checks,
@@ -127,10 +127,10 @@ The program derives colors and labels from the execution ledger:
 
 - Yellow **✅**: validated and sealed execution, or a completed control node.
 - Gray **⏳**: no execution yet.
-- Blue **🔄 进行中**: active work or a pending passing draft.
-- Red **❌ 失败**: an outstanding recorded failure; a fresh retry returns to blue.
-- Red **🚧 已暂停 / 阻塞**: budget pause or blocked work, not an invented failure.
-- Gray **⏭️ 已跳过**: a branch that is no longer reachable, not completed work.
+- Blue **🔄**: active work or a pending passing draft.
+- Red **❌**: an outstanding recorded failure; a fresh retry returns to blue.
+- Red **🚧**: budget pause or blocked work, not an invented failure.
+- Gray **⏭️**: a branch that is no longer reachable, not completed work.
 
 The `display.phase` also distinguishes finished work from stopped or paused,
 incomplete sessions. Presentation uses safe generated node aliases and escaped

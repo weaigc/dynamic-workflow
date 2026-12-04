@@ -44,7 +44,7 @@ try {
   assert.equal(fs.existsSync(sessions), false);
   assert.match(preview.display.markdown, /```mermaid\nflowchart TD/);
   assert.match(preview.display.mermaid, /⏳"\]:::dw_todo/);
-  assert.doesNotMatch(preview.display.markdown, /未开始|已完成/);
+  assert.doesNotMatch(preview.display.markdown, /未开始|已完成|进行中|失败|暂停|阻塞|跳过|停止/);
   assert.match(preview.display.mermaid, /fill:#fef9c3/);
   checks.push('pre-execution status is deterministic and creates no session or workflow writes');
 
@@ -63,7 +63,7 @@ try {
   assert.equal(r.display.phase, 'finished');
   assert.ok(r.display.nodes.every(n => n.status === 'done'));
   assert.match(r.display.mermaid, /✅"\]:::dw_done/);
-  assert.doesNotMatch(r.display.markdown, /未开始|已完成/);
+  assert.doesNotMatch(r.display.markdown, /未开始|已完成|进行中|失败|暂停|阻塞|跳过|停止/);
   const report = call(['view', r.sessionId, '--out', path.join(temp, 'report.html')]);
   assert.deepEqual(report.display, r.display);
   assert.ok(fs.readFileSync(report.reportPath, 'utf8').includes(r.display.mermaid.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')));
@@ -72,7 +72,7 @@ try {
   r = call(['run', file]);
   const failed = submit(r, 'fail');
   assert.equal(status(failed.display, 'WORK'), 'failed');
-  assert.match(failed.display.mermaid, /❌ 失败/);
+  assert.match(failed.display.mermaid, /❌"\]:::dw_failed/);
   r = advance(r);
   assert.equal(status(r.display, 'WORK'), 'doing');
   submit(r, 'fail'); r = advance(r);
@@ -81,13 +81,13 @@ try {
   r = advance(r, '--choice', 'stop', '--reason', 'User stopped');
   assert.equal(r.display.phase, 'stopped');
   assert.notEqual(status(r.display, 'WORK'), 'done');
-  assert.match(r.display.markdown, /已停止（未完成）/);
+  assert.match(r.display.markdown, /^🛑\n/);
   checks.push('failed drafts display ❌; fresh retries display 🔄; stopped failures never appear completed');
 
   const budgetFile = workflow('budget', graph, '## Budget\nmax_total_visits: 1\nmax_node_visits: 10\n\n## WORK\nDo work.\n');
   r = call(['run', budgetFile]);
   assert.equal(status(r.display, 'WORK'), 'paused');
-  assert.match(r.display.markdown, /已暂停（未完成）/);
+  assert.match(r.display.markdown, /^🚧\n/);
   assert.ok(!r.display.mermaid.includes('Work · ❌'));
   checks.push('budget pauses are red paused states, not invented failures or successes');
 
@@ -109,7 +109,7 @@ try {
   assert.equal(status(r.display, 'PICK'), 'doing');
   r = advance(r, '--choice', 'left', '--reason', 'Delegated choice');
   assert.equal(status(r.display, 'RIGHT'), 'skipped');
-  assert.match(r.display.mermaid, /Right · ⏭️ 已跳过/);
+  assert.match(r.display.mermaid, /Right · ⏭️"\]:::dw_skipped/);
   checks.push('gate shapes and labeled edges are preserved; skipped branches are never marked completed');
 
   const hostile = workflow('labels', graph.replace('Work', 'Text <script>alert(1)</script> #34; `tick`'), '## WORK\nDo work.\n');

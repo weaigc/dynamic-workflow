@@ -3028,7 +3028,7 @@ var require_package = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "@byted/dynamic-workflow",
-      version: "2.2.0",
+      version: "2.2.1",
       description: "Dynamic workflow engine driven by typed Mermaid flowcharts",
       main: "dist/index.js",
       types: "dist/index.d.ts",
@@ -4607,12 +4607,12 @@ function derivePlan(wf, state) {
 // src/engine/display.ts
 var styles = {
   done: { label: "\u2705", fill: "#fef9c3", stroke: "#ca8a04", color: "#713f12" },
-  doing: { label: "\u{1F504} \u8FDB\u884C\u4E2D", fill: "#dbeafe", stroke: "#2563eb", color: "#1e3a8a" },
+  doing: { label: "\u{1F504}", fill: "#dbeafe", stroke: "#2563eb", color: "#1e3a8a" },
   todo: { label: "\u23F3", fill: "#f1f5f9", stroke: "#64748b", color: "#334155" },
-  failed: { label: "\u274C \u5931\u8D25", fill: "#fee2e2", stroke: "#dc2626", color: "#7f1d1d" },
-  paused: { label: "\u{1F6A7} \u5DF2\u6682\u505C", fill: "#fee2e2", stroke: "#dc2626", color: "#7f1d1d" },
-  blocked: { label: "\u{1F6A7} \u963B\u585E", fill: "#fee2e2", stroke: "#dc2626", color: "#7f1d1d" },
-  skipped: { label: "\u23ED\uFE0F \u5DF2\u8DF3\u8FC7", fill: "#f1f5f9", stroke: "#64748b", color: "#334155" }
+  failed: { label: "\u274C", fill: "#fee2e2", stroke: "#dc2626", color: "#7f1d1d" },
+  paused: { label: "\u{1F6A7}", fill: "#fee2e2", stroke: "#dc2626", color: "#7f1d1d" },
+  blocked: { label: "\u{1F6A7}", fill: "#fee2e2", stroke: "#dc2626", color: "#7f1d1d" },
+  skipped: { label: "\u23ED\uFE0F", fill: "#f1f5f9", stroke: "#64748b", color: "#334155" }
 };
 function label(value) {
   return value.replace(/[\r\n\t]/g, " ").replace(
@@ -4654,16 +4654,16 @@ function deriveFlowDisplay(wf, state) {
     lines.push(`    classDef dw_${status} fill:${style.fill},stroke:${style.stroke},color:${style.color}`);
   }
   const mermaid = lines.join("\n");
-  const legend = "\u56FE\u4F8B\uFF1A\u9EC4\u8272 \u2705 \xB7 \u84DD\u8272 \u{1F504} \u8FDB\u884C\u4E2D \xB7 \u7070\u8272 \u23F3 \xB7 \u7EA2\u8272 \u274C \u5931\u8D25 \xB7 \u7EA2\u8272 \u{1F6A7} \u6682\u505C/\u963B\u585E \xB7 \u7070\u8272 \u23ED\uFE0F \u5DF2\u8DF3\u8FC7";
+  const legend = [...new Set(Object.values(styles).map((style) => style.label))].join(" \xB7 ");
   const phase = !state ? "not-started" : state.finished ? state.execution.decisions.at(-1)?.branch === "stop" && state.execution.decisions.at(-1)?.nodeId === state.vmState.currentNodeId ? "stopped" : "finished" : state.vmState.status === "paused" ? "paused" : "running";
   const phaseLabel = {
     "not-started": "\u23F3",
-    running: "\u8FDB\u884C\u4E2D",
-    paused: "\u5DF2\u6682\u505C\uFF08\u672A\u5B8C\u6210\uFF09",
+    running: "\u{1F504}",
+    paused: "\u{1F6A7}",
     finished: "\u2705",
-    stopped: "\u5DF2\u505C\u6B62\uFF08\u672A\u5B8C\u6210\uFF09"
+    stopped: "\u{1F6D1}"
   }[phase];
-  const markdown = `\u6D41\u7A0B\u72B6\u6001\uFF1A${phaseLabel}
+  const markdown = `${phaseLabel}
 
 \`\`\`mermaid
 ${mermaid}
