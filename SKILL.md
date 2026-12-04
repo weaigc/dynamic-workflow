@@ -62,6 +62,80 @@ verified. Honor user instructions to pause, stop, or change the goal. Goal mode
 preserves task scope, explicit resource limits, permission boundaries, and
 verification requirements.
 
+## Show the program-generated flow, then start automatically
+
+Before executing each user-assigned task while this skill is in use, obtain and
+present the program-generated flow, then immediately start the authorized work
+without asking for routine confirmation. Once the workflow is authored and
+validated with `doctor`, run:
+
+```bash
+node "$DW_CLI" status workflow.md --json
+```
+
+**Display `display.markdown` verbatim in user-visible output.** It already contains
+the complete Mermaid block, status labels, colors, emoji, and legend. Do not
+redraw the graph, infer completion, select colors, add emoji, or rewrite its
+content. The non-JSON `status` output is the same ready-to-display Markdown.
+`status` is read-only: it creates no session, opens no attempts, runs no checks,
+and does not change the workflow or session ledger.
+
+After every successful `run` or `submit`, present its returned `display.markdown`
+verbatim before doing more work. Submission alone does not complete a node:
+a passing draft stays in progress until `run` verifies and seals it. To inspect
+any session, including paused or finished ones, use `status <session-id> --json`;
+do not advance a session just to refresh its diagram. `view <file.md|session-id>
+--json` also returns the same `display` and generates an HTML report using its
+Mermaid, so the agent never has to derive display status itself.
+
+When the host renders Mermaid Markdown, emit the generated Markdown directly.
+If the host requires HTML tools, render `display.mermaid` unchanged with the
+program's `display.legend`, using `html_preview` then `html_render` when available;
+this changes only the presentation container. A saved file or link alone does
+not satisfy the display requirement. On rendering failure, try another available
+visual renderer; explain a remaining renderer limitation and continue authorized
+work rather than waiting for routine confirmation.
+
+Automatically start work within the user-authorized scope. Authoring-only
+requests end with the validated definition and generated preview. Respect any
+required approval or explicit instruction to wait.
+
+### Adjust the plan when the task diverges
+
+If new instructions or findings change the remaining steps, dependencies, or
+acceptance criteria, stop dispatching affected steps and revise the workflow
+Markdown to match the actual task. Use an existing branch when it already
+covers the change. Routine refinements within a node can stay in that node.
+
+Before a session starts, revise the draft. During execution, create a revised
+workflow file and start a new session for the remaining work. Preserve the
+original session and its audit trail. Reference its session ID and reuse
+verified artifacts that still meet the revised criteria. Define how those
+artifacts enter the new flow, including a validation or import step if needed
+to produce declared inputs. Keep the original workflow snapshot and session
+JSON intact.
+
+Run `doctor <revised.md> --json` and resolve validation errors. Then run
+`status <revised.md> --json`, show the returned `display.markdown` verbatim,
+and start with `run <revised.md> --json`. Continue using the prompts, acceptance
+checks, and branches returned by the engine. Changes within the authorized
+scope can proceed immediately. Significant scope changes require clarification.
+
+### Program-owned display states
+
+The program derives colors and labels from the execution ledger:
+
+- Yellow **✅**: validated and sealed execution, or a completed control node.
+- Gray **⏳**: no execution yet.
+- Blue **🔄 进行中**: active work or a pending passing draft.
+- Red **❌ 失败**: an outstanding recorded failure; a fresh retry returns to blue.
+- Red **🚧 已暂停 / 阻塞**: budget pause or blocked work, not an invented failure.
+- Gray **⏭️ 已跳过**: a branch that is no longer reachable, not completed work.
+
+The `display.phase` also distinguishes finished work from stopped or paused,
+incomplete sessions. Presentation uses safe generated node aliases and escaped
+labels. It never changes executable node types, acceptance rules, or stored state.
+
 ## CLI
 
 The engine ships in `scripts/dw.cjs`, bundled with this skill. Resolve the
@@ -78,6 +152,7 @@ node "$DW_CLI" <command>
 |---------|---------|
 | `create "<description>"` | Generate a workflow-authoring prompt |
 | `doctor <file.md>` | Validate structure; generate a local `workflowId` |
+| `status <file.md\|session-id>` | Print the program-generated Mermaid status diagram; read-only |
 | `run <file.md>` | Start a new session |
 | `run --session <id>` | Advance after submitting handoff + acceptance |
 | `run --session <id> --choice "<branch>"` | Apply a branch at a `judge` / `human` gate |
@@ -217,6 +292,11 @@ Each `run` returns a derived `plan` with node ID, label, type, visits and status
 
 ## Execution loop
 
+Before step 2, run `status workflow.md --json` and emit `display.markdown` verbatim.
+After showing it, proceed directly through the execution loop without a routine
+confirmation pause. Emit the returned `display.markdown` after each successful
+`run` and `submit`; the program owns the diagram and all status formatting.
+
 ```
 1. doctor workflow.md          # validate + generate workflowId
 2. run workflow.md --json      # → { sessionId, stateFile, output.type, output.prompt, output.attemptId }
@@ -342,7 +422,7 @@ Reports show the derived plan, declared check results and acceptance coverage; u
 - Required input keys missing along any reachable incoming path
 - Unknown/duplicate metadata, unsupported control syntax and malformed budgets/checks/coverage declarations
 - Missing parallel prompts and duplicate or empty gate branch labels
-- `:::end` / `:::start` class name collisions with Mermaid reserved keywords (warning; `view` auto-fixes)
+- `:::end` / `:::start` class name collisions with Mermaid reserved keywords (warning; generated displays use safe aliases)
 
 ## Environment variables
 

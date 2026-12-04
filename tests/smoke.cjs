@@ -63,7 +63,7 @@ function advance(session, ...args) {
 
 async function main() {
   try {
-    assert.equal(invoke(['--version'], true, false), '2.1.0');
+    assert.equal(invoke(['--version'], true, false), '2.2.0');
     const description = 'Keep this request verbatim: summarize a local project.';
     assert.ok(invoke(['create', description]).prompt.includes(description));
     checked.push('standalone bundle inside an ES module project');
@@ -95,7 +95,7 @@ async function main() {
     const report = path.join(temp, 'report.html');
     assert.equal(invoke(['view', session, '--out', report]).ok, true);
     const html = fs.readFileSync(report, 'utf8');
-    assert.ok(html.includes(':::nodeEnd'));
+    assert.ok(html.includes(':::dw_done'));
     assert.ok(!html.includes(':::end'));
     checked.push('HTML report generation and reserved class sanitization');
 

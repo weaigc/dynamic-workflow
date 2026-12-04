@@ -964,7 +964,7 @@ var require_command = __commonJS({
     var EventEmitter = require("node:events").EventEmitter;
     var childProcess = require("node:child_process");
     var path7 = require("node:path");
-    var fs9 = require("node:fs");
+    var fs10 = require("node:fs");
     var process2 = require("node:process");
     var { Argument: Argument2, humanReadableArgName } = require_argument();
     var { CommanderError: CommanderError2 } = require_error();
@@ -1897,10 +1897,10 @@ Expecting one of '${allowedValues.join("', '")}'`);
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile(baseDir, baseName) {
           const localBin = path7.resolve(baseDir, baseName);
-          if (fs9.existsSync(localBin)) return localBin;
+          if (fs10.existsSync(localBin)) return localBin;
           if (sourceExt.includes(path7.extname(baseName))) return void 0;
           const foundExt = sourceExt.find(
-            (ext) => fs9.existsSync(`${localBin}${ext}`)
+            (ext) => fs10.existsSync(`${localBin}${ext}`)
           );
           if (foundExt) return `${localBin}${foundExt}`;
           return void 0;
@@ -1912,7 +1912,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
         if (this._scriptPath) {
           let resolvedScriptPath;
           try {
-            resolvedScriptPath = fs9.realpathSync(this._scriptPath);
+            resolvedScriptPath = fs10.realpathSync(this._scriptPath);
           } catch (err) {
             resolvedScriptPath = this._scriptPath;
           }
@@ -3028,7 +3028,7 @@ var require_package = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "@byted/dynamic-workflow",
-      version: "2.1.0",
+      version: "2.2.0",
       description: "Dynamic workflow engine driven by typed Mermaid flowcharts",
       main: "dist/index.js",
       types: "dist/index.d.ts",
@@ -3179,7 +3179,7 @@ Produce ONE \`.md\` file with exactly this structure:
 
 ## After authoring
 
-Validate the file with \`doctor <file.md>\` and fix all errors before use. \`view <file.md>\` previews the flow. Authoring stops before \`run\` \u2014 running requires explicit authorization.
+Validate the file with \`doctor <file.md>\` and fix all errors before use. Run \`status <file.md> --json\` and present \`display.markdown\` verbatim before execution; the program generates all status colors, emojis, and the legend. \`view <file.md>\` generates the corresponding HTML preview. After each \`run\` or successful \`submit\`, present its updated \`display.markdown\` verbatim; do not infer or rewrite status. Once the user has requested execution, show the preview and begin automatically without routine confirmation. Authoring-only requests stop before \`run\`.
 
 Now author the workflow.md for the request above.`;
 }
@@ -3226,13 +3226,13 @@ function parseNodeDeclaration(id, raw, nodes) {
   if (nodes.has(id)) return;
   const type = extractNodeType(raw) ?? "exec";
   const labelMatch = raw.match(/[A-Z_][A-Z0-9_]*\s*(\[|{)(.*?)(\]|})/);
-  let label = id;
+  let label2 = id;
   if (labelMatch) {
-    label = labelMatch[2].replace(/^["']|["']$/g, "").trim() || id;
+    label2 = labelMatch[2].replace(/^["']|["']$/g, "").trim() || id;
   } else {
-    label = extractLabel(raw.replace(/^[A-Z_][A-Z0-9_]*/, "").trim()) || id;
+    label2 = extractLabel(raw.replace(/^[A-Z_][A-Z0-9_]*/, "").trim()) || id;
   }
-  const node = { id, type, label };
+  const node = { id, type, label: label2 };
   if (type === "exec-parallel") {
     const countMatch = raw.match(/[A-Z_][A-Z0-9_]*\s*\[\s*"?(\d+)"?\s*,/) || raw.match(/×\s*(\d+)/);
     node.parallelCount = countMatch ? parseInt(countMatch[1], 10) : 2;
@@ -3338,11 +3338,11 @@ function runVerification(checks) {
   });
 }
 function execCommand(cmd) {
-  const label = cmd.label ?? [cmd.check, ...cmd.args ?? []].join(" ").slice(0, 60);
+  const label2 = cmd.label ?? [cmd.check, ...cmd.args ?? []].join(" ").slice(0, 60);
   const exe = cmd.check;
   if (!ALLOWED_COMMANDS.has(exe)) {
     return {
-      command: { ...cmd, label },
+      command: { ...cmd, label: label2 },
       stdout: "",
       stderr: "",
       exitCode: -1,
@@ -3359,7 +3359,7 @@ function execCommand(cmd) {
     });
   } catch (e) {
     return {
-      command: { ...cmd, label },
+      command: { ...cmd, label: label2 },
       stdout: "",
       stderr: String(e),
       exitCode: -1,
@@ -3373,7 +3373,7 @@ function execCommand(cmd) {
   const expectedExit = cmd.expected_exit ?? 0;
   if (exitCode !== expectedExit) {
     return {
-      command: { ...cmd, label },
+      command: { ...cmd, label: label2 },
       stdout,
       stderr,
       exitCode,
@@ -3385,7 +3385,7 @@ function execCommand(cmd) {
     const re = new RegExp(cmd.expected_pattern);
     if (!re.test(stdout)) {
       return {
-        command: { ...cmd, label },
+        command: { ...cmd, label: label2 },
         stdout,
         stderr,
         exitCode,
@@ -3398,7 +3398,7 @@ function execCommand(cmd) {
     const n = parseInt(stdout, 10);
     if (isNaN(n) || n < cmd.expected_min) {
       return {
-        command: { ...cmd, label },
+        command: { ...cmd, label: label2 },
         stdout,
         stderr,
         exitCode,
@@ -3407,7 +3407,7 @@ function execCommand(cmd) {
       };
     }
   }
-  return { command: { ...cmd, label }, stdout, stderr, exitCode, passed: true };
+  return { command: { ...cmd, label: label2 }, stdout, stderr, exitCode, passed: true };
 }
 function verifyRequiredText(required, artifacts) {
   if (!required?.length) return [];
@@ -3871,15 +3871,15 @@ function validate(fullText, filePath) {
       }
       const edgeLabels = new Set(outs.map((e) => e.label ?? "").filter(Boolean));
       const branches = nodeBranches.get(node.id);
-      for (const label of edgeLabels) {
-        if (!branches?.has(label)) {
-          issues.push({ kind: "error", message: `judge node ${node.id} is missing ### ${label} criteria section` });
+      for (const label2 of edgeLabels) {
+        if (!branches?.has(label2)) {
+          issues.push({ kind: "error", message: `judge node ${node.id} is missing ### ${label2} criteria section` });
         }
       }
       if (branches) {
-        for (const label of branches.keys()) {
-          if (!edgeLabels.has(label)) {
-            issues.push({ kind: "warning", message: `judge node ${node.id}: criteria section "### ${label}" has no matching edge label` });
+        for (const label2 of branches.keys()) {
+          if (!edgeLabels.has(label2)) {
+            issues.push({ kind: "warning", message: `judge node ${node.id}: criteria section "### ${label2}" has no matching edge label` });
           }
         }
       }
@@ -4604,6 +4604,75 @@ function derivePlan(wf, state) {
   });
 }
 
+// src/engine/display.ts
+var styles = {
+  done: { label: "\u2705", fill: "#fef9c3", stroke: "#ca8a04", color: "#713f12" },
+  doing: { label: "\u{1F504} \u8FDB\u884C\u4E2D", fill: "#dbeafe", stroke: "#2563eb", color: "#1e3a8a" },
+  todo: { label: "\u23F3", fill: "#f1f5f9", stroke: "#64748b", color: "#334155" },
+  failed: { label: "\u274C \u5931\u8D25", fill: "#fee2e2", stroke: "#dc2626", color: "#7f1d1d" },
+  paused: { label: "\u{1F6A7} \u5DF2\u6682\u505C", fill: "#fee2e2", stroke: "#dc2626", color: "#7f1d1d" },
+  blocked: { label: "\u{1F6A7} \u963B\u585E", fill: "#fee2e2", stroke: "#dc2626", color: "#7f1d1d" },
+  skipped: { label: "\u23ED\uFE0F \u5DF2\u8DF3\u8FC7", fill: "#f1f5f9", stroke: "#64748b", color: "#334155" }
+};
+function label(value) {
+  return value.replace(/[\r\n\t]/g, " ").replace(
+    /[&<>"`#\\|\[\]{}]/g,
+    (char) => `#${char.codePointAt(0)};`
+  );
+}
+function deriveFlowDisplay(wf, state) {
+  const plan = state ? derivePlan(wf, state) : [...wf.nodes.values()].map((node) => ({
+    id: node.id,
+    label: node.label,
+    type: node.type,
+    visits: 0,
+    status: "todo"
+  }));
+  const nodes = plan.map((item) => {
+    let status = item.status;
+    if (state && status !== "done" && (item.type === "exec" || item.type === "exec-parallel")) {
+      const attempts = state.execution.attempts.filter((a) => a.nodeId === item.id);
+      const latest = item.type === "exec-parallel" ? Array.from({ length: wf.nodes.get(item.id)?.parallelCount ?? 2 }, (_, slot) => attempts.filter((a) => a.parallelSlot === slot).at(-1)) : [attempts.at(-1)];
+      if (latest.some((a) => a?.status === "failed" || a?.acceptance?.verdict === "fail")) status = "failed";
+    }
+    return { id: item.id, status };
+  });
+  const aliases = new Map(nodes.map((node, index) => [node.id, `N${index}`]));
+  const lines = ["flowchart TD"];
+  for (const [index, item] of plan.entries()) {
+    const status = nodes[index].status;
+    const text = label(`${item.label} \xB7 ${styles[status].label}`);
+    const shape = item.type === "judge" || item.type === "human" ? `{"${text}"}` : `["${text}"]`;
+    lines.push(`    ${aliases.get(item.id)}${shape}:::dw_${status}`);
+  }
+  for (const edge of wf.edges) {
+    const from = aliases.get(edge.from), to = aliases.get(edge.to);
+    if (!from || !to) continue;
+    lines.push(edge.label ? `    ${from} -->|"${label(edge.label)}"| ${to}` : `    ${from} --> ${to}`);
+  }
+  for (const [status, style] of Object.entries(styles)) {
+    lines.push(`    classDef dw_${status} fill:${style.fill},stroke:${style.stroke},color:${style.color}`);
+  }
+  const mermaid = lines.join("\n");
+  const legend = "\u56FE\u4F8B\uFF1A\u9EC4\u8272 \u2705 \xB7 \u84DD\u8272 \u{1F504} \u8FDB\u884C\u4E2D \xB7 \u7070\u8272 \u23F3 \xB7 \u7EA2\u8272 \u274C \u5931\u8D25 \xB7 \u7EA2\u8272 \u{1F6A7} \u6682\u505C/\u963B\u585E \xB7 \u7070\u8272 \u23ED\uFE0F \u5DF2\u8DF3\u8FC7";
+  const phase = !state ? "not-started" : state.finished ? state.execution.decisions.at(-1)?.branch === "stop" && state.execution.decisions.at(-1)?.nodeId === state.vmState.currentNodeId ? "stopped" : "finished" : state.vmState.status === "paused" ? "paused" : "running";
+  const phaseLabel = {
+    "not-started": "\u23F3",
+    running: "\u8FDB\u884C\u4E2D",
+    paused: "\u5DF2\u6682\u505C\uFF08\u672A\u5B8C\u6210\uFF09",
+    finished: "\u2705",
+    stopped: "\u5DF2\u505C\u6B62\uFF08\u672A\u5B8C\u6210\uFF09"
+  }[phase];
+  const markdown = `\u6D41\u7A0B\u72B6\u6001\uFF1A${phaseLabel}
+
+\`\`\`mermaid
+${mermaid}
+\`\`\`
+
+${legend}`;
+  return { format: "mermaid", phase, mermaid, legend, markdown, nodes };
+}
+
 // src/commands/run.ts
 async function runRun(fileOrUrl, opts) {
   try {
@@ -4634,7 +4703,7 @@ async function execute(fileOrUrl, opts) {
       const wf2 = parseWorkflowText(state2.flowText);
       const { state: next, result: result2 } = opts.budget !== void 0 ? raiseBudget(wf2, state2, JSON.parse(opts.budget), opts.reason) : opts.choice === void 0 ? advanceSession(wf2, state2) : applyChoice(wf2, state2, opts.choice, opts.reason);
       writeSession(next);
-      return { ...result2, plan: derivePlan(wf2, next) };
+      return { ...result2, plan: derivePlan(wf2, next), display: deriveFlowDisplay(wf2, next) };
     });
   }
   if (!fileOrUrl) {
@@ -4654,7 +4723,7 @@ ${docResult.errors.map((e) => "  " + e).join("\n")}`
   const state = createSession(flowText, startNode.id, void 0, true);
   const { state: s2, result } = startSession(wf, state);
   writeSession(s2);
-  return { ...result, plan: derivePlan(wf, s2) };
+  return { ...result, plan: derivePlan(wf, s2), display: deriveFlowDisplay(wf, s2) };
 }
 async function loadFlowText(fileOrUrl) {
   if (/^https?:\/\//i.test(fileOrUrl)) {
@@ -4685,6 +4754,7 @@ function fetchUrl(url) {
 }
 function printHuman2(r) {
   const cli = 'node "$DW_CLI"';
+  if (r.display) console.log(r.display.markdown + "\n");
   console.log(`Session: ${r.sessionId}`);
   console.log(`State:   ${r.stateFile}`);
   console.log(`Output:  ${r.output.type}  node=${r.output.id}`);
@@ -4741,6 +4811,7 @@ function runSubmit(opts) {
     if (opts.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
+      if (result.display) console.log(result.display.markdown + "\n");
       if (result.ok) {
         console.log(`\u2713 Submitted attempt ${opts.attempt}`);
         const vrs = result.verificationResults;
@@ -4771,7 +4842,8 @@ function doSubmit(opts) {
   }
   const artifacts = opts.artifact.map((a) => path5.resolve(a));
   const verificationCmds = opts.verify.map(parseVerifyFlag);
-  const node = parseWorkflowText(state.flowText).nodes.get(attempt.nodeId);
+  const wf = parseWorkflowText(state.flowText);
+  const node = wf.nodes.get(attempt.nodeId);
   if (!node) return { ok: false, errors: [`Unknown node: ${attempt.nodeId}`] };
   const required = node.requiredText;
   const coverage = opts.coverage === void 0 ? void 0 : JSON.parse(opts.coverage);
@@ -4813,7 +4885,7 @@ function doSubmit(opts) {
     }
   });
   writeSession(updated);
-  return { ok: true, attemptId: opts.attempt, verificationResults };
+  return { ok: true, attemptId: opts.attempt, verificationResults, display: deriveFlowDisplay(wf, updated) };
 }
 function parseVerifyFlag(raw) {
   const colonIdx = raw.indexOf(":");
@@ -4825,11 +4897,11 @@ function parseVerifyFlag(raw) {
   if (!match) throw new Error("Invalid --verify syntax");
   const args = JSON.parse(match[1]);
   if (match[2] === void 0) return { check, args };
-  const { label, expected_exit, expected_min, expected_pattern } = JSON.parse(match[2]);
-  if (label !== void 0 && typeof label !== "string" || expected_pattern !== void 0 && typeof expected_pattern !== "string" || expected_exit !== void 0 && !Number.isInteger(expected_exit) || expected_min !== void 0 && !Number.isFinite(expected_min)) {
+  const { label: label2, expected_exit, expected_min, expected_pattern } = JSON.parse(match[2]);
+  if (label2 !== void 0 && typeof label2 !== "string" || expected_pattern !== void 0 && typeof expected_pattern !== "string" || expected_exit !== void 0 && !Number.isInteger(expected_exit) || expected_min !== void 0 && !Number.isFinite(expected_min)) {
     throw new Error("Invalid --verify assertion options");
   }
-  return { check, args, label, expected_exit, expected_min, expected_pattern };
+  return { check, args, label: label2, expected_exit, expected_min, expected_pattern };
 }
 
 // src/commands/view.ts
@@ -4851,12 +4923,14 @@ function performView(target, opts) {
   const looksLikeSession = /^[0-9a-f]{16}$/.test(target) && !fs8.existsSync(target);
   let html;
   let reportPath;
+  let display;
   if (looksLikeSession) {
-    reportPath = withSessionLock(target, () => {
+    const rendered = withSessionLock(target, () => {
       const state = readSession(target);
       const wf = parseWorkflowText(state.flowText);
+      const display2 = deriveFlowDisplay(wf, state);
       const dest = path6.resolve(opts.out ?? autoPath(target));
-      writeReport(dest, renderSessionReport(state, wf), [
+      writeReport(dest, renderSessionReport(state, wf, display2), [
         state.stateFile,
         ...state.execution.attempts.flatMap((a) => a.handoff?.artifacts ?? [])
       ]);
@@ -4864,8 +4938,10 @@ function performView(target, opts) {
         console.log(`Session report: ${dest}`);
         if (state.execution.pause) console.warn(`\u26A0 Session paused: ${state.execution.pause.reason}`);
       }
-      return dest;
+      return { dest, display: display2 };
     });
+    reportPath = rendered.dest;
+    display = rendered.display;
   } else {
     const abs = path6.resolve(target);
     if (!fs8.existsSync(abs)) {
@@ -4874,7 +4950,8 @@ function performView(target, opts) {
     }
     const text = fs8.readFileSync(abs, "utf-8");
     const wf = parseWorkflowText(text);
-    html = renderStaticPreview(wf);
+    display = deriveFlowDisplay(wf);
+    html = renderStaticPreview(wf, display);
     const dest = opts.out ?? autoPath(path6.basename(target, ".md") + "-preview");
     reportPath = path6.resolve(dest);
     writeReport(reportPath, html, [abs]);
@@ -4882,7 +4959,9 @@ function performView(target, opts) {
   }
   if (opts.open) openBrowser(reportPath);
   if (opts.json) {
-    console.log(JSON.stringify({ ok: true, reportPath }, null, 2));
+    console.log(JSON.stringify({ ok: true, reportPath, display }, null, 2));
+  } else {
+    console.log(display.markdown);
   }
 }
 function autoPath(base) {
@@ -4929,15 +5008,16 @@ function writeReport(dest, html, protectedFiles) {
     fs8.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
-function renderStaticPreview(wf) {
+function renderStaticPreview(wf, display) {
   const title = wf.title ?? "Workflow Preview";
   return page(title, `
     <h1>${esc(title)}</h1>
-    <div class="mermaid">${esc(sanitizeMermaid(wf.mermaidText))}</div>
+    <div class="mermaid">${esc(display.mermaid)}</div>
+    <p>${esc(display.legend)}</p>
     ${renderNodesTable(wf)}
   `);
 }
-function renderSessionReport(state, wf) {
+function renderSessionReport(state, wf, display) {
   const title = wf.title ?? `Session ${state.sessionId}`;
   return page(title, `
     <h1>${esc(title)}</h1>
@@ -4951,7 +5031,9 @@ function renderSessionReport(state, wf) {
 
     <details open>
       <summary>Flow diagram</summary>
-      <div class="mermaid">${esc(sanitizeMermaid(wf.mermaidText))}</div>
+      <p>${esc(display.markdown.split("\n")[0])}</p>
+      <div class="mermaid">${esc(display.mermaid)}</div>
+      <p>${esc(display.legend)}</p>
     </details>
 
     ${state.execution.pause ? renderPause(state) : ""}
@@ -5143,24 +5225,31 @@ ${body}
 function esc(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-var MERMAID_RESERVED_CLASS_NAMES = {
-  end: "nodeEnd",
-  start: "nodeStart"
-};
-function sanitizeMermaid(text) {
-  let out = text;
-  const extraDefs = [];
-  for (const [reserved, safe] of Object.entries(MERMAID_RESERVED_CLASS_NAMES)) {
-    const re = new RegExp(`:::(${reserved})\\b`, "g");
-    if (re.test(out)) {
-      out = out.replace(new RegExp(`:::(${reserved})\\b`, "g"), `:::${safe}`);
-      extraDefs.push(`classDef ${safe} fill:#e2e8f0,color:#1a202c,stroke:#a0aec0`);
+
+// src/commands/status.ts
+var fs9 = __toESM(require("fs"));
+function runStatus(target, opts) {
+  try {
+    let display;
+    if (/^[0-9a-f]{16}$/.test(target) && !fs9.existsSync(target)) {
+      display = withSessionLock(target, () => {
+        const state = readSession(target);
+        return deriveFlowDisplay(parseWorkflowText(state.flowText), state);
+      });
+    } else {
+      const text = fs9.readFileSync(target, "utf8");
+      const result = validate(text);
+      if (!result.valid) throw new Error(`Workflow validation failed:
+${result.errors.join("\n")}`);
+      display = deriveFlowDisplay(parseWorkflowText(text));
     }
+    console.log(opts.json ? JSON.stringify({ ok: true, display }, null, 2) : display.markdown);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (opts.json) console.error(JSON.stringify({ ok: false, error: message }));
+    else console.error("Error:", message);
+    process.exitCode = 1;
   }
-  if (extraDefs.length > 0) {
-    out = out.trimEnd() + "\n" + extraDefs.join("\n") + "\n";
-  }
-  return out;
 }
 
 // src/cli.ts
@@ -5179,6 +5268,7 @@ program2.command("run").description("Start a workflow session or advance an exis
   }
   await runRun(file, opts);
 });
+program2.command("status").description("Print a read-only Mermaid status diagram for verbatim display").argument("<target>", "workflow .md file (before execution) or session ID").option("--json", "emit JSON with display.markdown and display.mermaid").action((target, opts) => runStatus(target, opts));
 program2.command("submit").description("Deliver handoff + acceptance for an exec attempt (agent never edits JSON directly)").requiredOption("--session <id>", "session ID").requiredOption("--attempt <id>", "attempt ID from the run output").requiredOption("--summary <text>", "what was done").option("--artifact <path>", "absolute path to an output artifact (repeatable)", collect, []).option(
   "--verify <spec>",
   `verification command: "cmd:args_json[:opts_json]"  e.g. 'grep:["-c","## h2","/f.md"]:{"expected_min":1}'  (repeatable)`,

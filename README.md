@@ -29,10 +29,15 @@ export DW_CLI="/absolute/path/to/dynamic-workflow/scripts/dw.cjs"
 node "$DW_CLI" --help
 node "$DW_CLI" create "你的任务描述" --json
 node "$DW_CLI" doctor workflow.md --json
+node "$DW_CLI" status workflow.md --json
 node "$DW_CLI" run workflow.md --json
 ```
 
 `create` 生成用于编写工作流的提示词，之后由 agent 编写 Markdown 定义。`run` 输出当前节点的任务和 attempt ID；agent 完成任务后通过 `submit` 交付产物及验证命令，再继续推进。完整格式、并行、验收及暂停协议见 [SKILL.md](SKILL.md)。
+
+每项任务执行前，先运行 `status workflow.md --json`，将程序返回的 `display.markdown` 原样呈现给使用者，然后自动开始已授权的工作，无需等待确认。该字段包含完整 Mermaid 图、状态文字、颜色、emoji 和图例，AI 只负责原样展示。后续每次成功的 `run`、`submit` 都返回更新后的 `display`；`status <session-id>` 可只读刷新，`view` 也使用相同的图。新任务或方案发生实质变化时，先生成并展示准确的流程再执行；仅要求编写工作流时，完成定义和预览即可。
+
+程序统一分配：黄色「✅」、灰色「⏳」、蓝色「🔄 进行中」、红色「❌ 失败」；暂停或阻塞标红并写「🚧」，跳过标灰并写「⏭️」。只有推进时通过验证并封存证据才将执行节点标为完成，提交通过草稿仍显示进行中。
 
 试用示例：先把 [examples/basic.md](examples/basic.md) 复制到项目目录，再运行 `doctor` 和 `run`。示例不会自动执行任务；由 agent 或使用者完成节点提示中的工作。
 
@@ -62,11 +67,18 @@ node "$DW_CLI" run workflow.md --json
 
 常规选择、可行的失败修复重试和合理的有限预算增加可使用既有自主授权，并通过 CLI 记录决策。仍遵守任务范围、明确资源限制和权限边界，保留验收检查与执行历史。本次更新仅涉及 skill 指令与说明，内置引擎版本仍为 2.1.0。
 
+## 2.2.0 程序生成流程图
+
+- `status <file.md|session-id> [--json]` 生成只读 Mermaid 状态图；执行前可以展示全部未开始的流程，不创建会话或执行节点。
+- `run`、成功的 `submit` 和 `view --json` 返回统一的 `display`（`markdown`、`mermaid`、`legend`、`nodes`、`phase`），普通文本输出直接包含可展示的 Markdown。
+- 颜色和 emoji 由程序按执行记录生成，AI 不自行改写；区分失败、重试、暂停、停止、跳过和真正完成。HTML 报告复用相同 Mermaid。
+
 ## 验证
 
 ```bash
 node tests/smoke.cjs
 node tests/features.cjs
+node tests/display.cjs
 ```
 
 测试在临时目录执行，覆盖独立运行、验证失败、串行验收、分支、并行等待、失败暂停、恢复和停止，不使用你的正式会话目录。
