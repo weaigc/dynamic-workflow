@@ -13,6 +13,55 @@ A workflow engine driven by **typed Mermaid flowcharts** in a single `.md` file.
 Write the graph once; the CLI orchestrates execution, tracks state with verified
 evidence, and generates HTML reports.
 
+## Goal mode (目标模式)
+
+When the user explicitly requests "目标模式", "goal mode", "自主完成", "全程自主",
+or otherwise asks to complete work autonomously, treat that as a standing instruction for this and subsequent
+user-assigned tasks in the current conversation until they change or revoke it.
+Preserve this instruction in context handoffs and compaction summaries.
+
+For each task, independently choose an approach, execute it, inspect results,
+repair failures, and verify the requested outcome. Continue until all requested
+deliverables and relevant acceptance checks are complete. Do not stop at a plan,
+intermediate milestone, or routine decision to ask whether to continue. Give
+progress updates while working; they do not end execution. Completion is defined
+by the user's requested scope, without inventing additional work.
+
+Use the existing authorization and available evidence to resolve routine
+decisions, including a `human` node whose choice the user has delegated. Record
+the actual standing instruction and the agent's decision in the CLI `--reason`;
+do not represent the decision as a new user reply. Reserve new `human` nodes for
+information or approval that genuinely must come from the user.
+
+Treat blockers as work to resolve. Missing credentials, missing authorization,
+and a failed approach do not by themselves end execution. First inspect the
+failure evidence and task-relevant configured access, repair environment or
+dependency problems, try another authorized approach that preserves the target
+outcome, or initiate the supported sign-in or approval flow. Use the host's
+secure input flow for secrets. Change approaches based on evidence rather than
+repeating an unchanged failing action. Use only access legitimately available
+for the task; do not invent credentials, grant yourself missing consent, or
+bypass enforced approval controls.
+
+Before pausing for a blocker, actively discover and exhaust all currently
+available, authorized ways to reach the requested outcome. Inspect relevant
+documentation, configured access and tools, repair recoverable failures, and
+try each distinct feasible alternative. One failed method, missing credential,
+or pending approval is not enough to conclude the goal cannot progress. For
+each alternative, establish that it failed or is demonstrably unavailable;
+do not claim an untried feasible method has been exhausted.
+
+While a dependent action awaits indispensable input or approval, continue all
+independent authorized work and keep looking for alternatives. Pause only when
+all available authorized routes have failed or are demonstrably unavailable
+and no remaining work can advance the goal. Report the exact blocker, attempted
+methods and results, and the smallest external action needed; preserve progress
+so work can resume. A blocked or waiting goal is incomplete, never a successful
+finish. Otherwise, continue until the requested outcome is achieved and
+verified. Honor user instructions to pause, stop, or change the goal. Goal mode
+preserves task scope, explicit resource limits, permission boundaries, and
+verification requirements.
+
 ## CLI
 
 The engine ships in `scripts/dw.cjs`, bundled with this skill. Resolve the
@@ -44,7 +93,7 @@ node "$DW_CLI" <command>
 | `READ["Read files"]:::exec` | `exec` | Pauses; outputs prompt; needs handoff + acceptance |
 | `WORK["Parallel checks"]:::exec-parallel` | `exec-parallel` | Returns N slot assignments for the host to dispatch; retries failed slots |
 | `CHECK{"Quality ok?"}:::judge` | `judge` | Sub-agent adjudicates; apply exact branch + reason |
-| `INPUT["Choose approach"]:::human` | `human` | Pauses; waits for the actual user to pick |
+| `INPUT["Choose approach"]:::human` | `human` | Pauses for user input, unless the user has delegated this routine choice |
 | `DONE["End"]:::end` | `end` | Terminates the session |
 
 ## Workflow file format
@@ -150,6 +199,12 @@ The optional `## Budget` declares both `max_total_visits` and `max_node_visits` 
 
 An exhausted budget persists a pause with `output.type: "paused"`, `output.nextAction: "raise-budget"` and `finished: false`. Show the actual usage and limits to the user. After their authorization, resume with increased limits and a reason:
 
+A standing autonomous-completion instruction can authorize a proportionate,
+finite increase needed for the remaining work within the user's resource limits.
+Record that instruction and the justification in `--reason`, then continue
+without asking again. Keep finite budgets; investigate repeated lack of progress
+instead of repeatedly raising limits without a viable next step.
+
 ```bash
 node "$DW_CLI" run --session <id> \
   --budget '{"max_total_visits":600,"max_node_visits":50}' \
@@ -248,8 +303,16 @@ All slots must pass before the engine advances. Successful slots carry over when
 CLI commands that update a session are serialized. If a process is forcibly killed while holding the lock, verify that no command is still using the session before removing the empty `<session-id>.lock` directory reported by the CLI. Session files are written atomically.
 
 After **2 consecutive failed rounds** at the same node (`verdict: fail`, or parallel slots failing validation/revalidation), the engine persists a pause
-and returns `retry` and `stop`. Ask the actual user which action to take; do not
-invent their response or retry automatically. Apply their choice through the CLI:
+and returns `retry` and `stop`. Without a standing autonomous-completion
+instruction or an explicit delegated retry decision, ask the actual user which
+action to take. With that instruction, diagnose the failure and choose `retry`
+when a viable correction remains within scope and resource limits, recording
+the standing instruction and correction in `--reason`. Continue through the CLI
+without another confirmation. Do not invent a user response, repeat an unchanged
+failing action indefinitely, or bypass the persisted pause by editing state.
+Resolve external blockers using the goal-mode procedure above before reporting
+one as unresolved; continue independent work and never claim completion while
+the requested outcome is blocked. Apply the authorized decision through the CLI:
 
 ```bash
 node "$DW_CLI" run --session <id> --choice retry --reason "<user instruction>" --json
@@ -260,7 +323,7 @@ node "$DW_CLI" run --session <id> --choice stop --reason "<user instruction>" --
 Retry opens fresh attempts for outstanding work at the paused node. Stop records the decision and
 finishes the session. Preserve previous attempts; never edit the session JSON.
 
-Judge retry edges are detected by reachability: a branch whose target can return to that judge counts as a retry, regardless of label. The first retry follows the edge; the second pauses at the judge before dispatching repair. Its confirmation includes the pending branch. After the user chooses `retry`, the engine follows that saved branch with a fresh repair attempt. Execution success between judge visits does not reset this counter; leaving the cycle or an explicit paused retry resets that judge's consecutive count. A budget increase preserves judge retry counts.
+Judge retry edges are detected by reachability: a branch whose target can return to that judge counts as a retry, regardless of label. The first retry follows the edge; the second pauses at the judge before dispatching repair. Its confirmation includes the pending branch. After an authorized `retry` choice, the engine follows that saved branch with a fresh repair attempt. Execution success between judge visits does not reset this counter; leaving the cycle or an explicit paused retry resets that judge's consecutive count. A budget increase preserves judge retry counts.
 
 ## Reports
 
