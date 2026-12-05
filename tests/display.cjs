@@ -80,6 +80,7 @@ try {
   assert.equal(status(call(['status', r.sessionId]).display, 'WORK'), 'doing');
   r = advance(r);
   assert.equal(r.display.phase, 'finished');
+  assert.match(fs.readFileSync(r.imagePath, 'utf8'), /Work · ✅/);
   assert.ok(r.display.nodes.every(n => n.status === 'done'));
   assert.match(r.display.mermaid, /✅"\]:::dw_done/);
   assert.doesNotMatch(r.display.markdown, /未开始|已完成|进行中|失败|暂停|阻塞|跳过|停止/);

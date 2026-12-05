@@ -85,7 +85,7 @@ If the host cannot show SVG images, provide the generated image file and show
 
 `status` never advances a session. With `--image` it writes an SVG in a fresh
 temporary directory. A passing draft stays in progress until `run` verifies
-and seals it. Use `view` for the full HTML report.
+and seals it. At the end, embed the final SVG returned by `run`. Use `view` only when the user requests a session report.
 
 Automatically start work within the user-authorized scope. Authoring-only
 requests end with the validated definition and generated preview. Respect any
@@ -296,7 +296,7 @@ Start with `run` and embed its returned SVG. Use `doctor` separately when author
 6. For judge/human nodes:
      run --session <id> --choice "<branch>" [--reason "..."] --json
 7. Repeat until output.type == "end"
-8. view <sessionId>            # required final HTML report
+8. Embed the final SVG from imagePath in the end response.
 ```
 
 ## submit command
@@ -393,6 +393,13 @@ finishes the session. Preserve previous attempts; never edit the session JSON.
 Judge retry edges are detected by reachability: a branch whose target can return to that judge counts as a retry, regardless of label. The first retry follows the edge; the second pauses at the judge before dispatching repair. Its confirmation includes the pending branch. After an authorized `retry` choice, the engine follows that saved branch with a fresh repair attempt. Execution success between judge visits does not reset this counter; leaving the cycle or an explicit paused retry resets that judge's consecutive count. A budget increase preserves judge retry counts.
 
 ## Reports
+
+For task reports and investigation findings, prefer a standalone interactive HTML
+file whenever practical, including when the user asks only for research conclusions. Put the findings up front and use interaction where it
+helps the reader, such as expandable evidence or filters for a long results table.
+Submit the actual report as an artifact and link it in the final reply. Honor
+the user's requested format. The session report from `view` documents execution;
+the task report should answer the user's question.
 
 `view` writes an HTML report. Its diagram loads Mermaid from jsDelivr, so diagram
 rendering requires network access; CLI execution and report generation do not.

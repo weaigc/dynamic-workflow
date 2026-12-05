@@ -35,7 +35,7 @@ node "$DW_CLI" run workflow.md --json
 
 `create` 生成用于编写工作流的提示词，之后由 agent 编写 Markdown 定义。`run` 输出当前节点的任务和 attempt ID；agent 完成任务后通过 `submit` 交付产物及验证命令，再继续推进。完整格式、并行、验收及暂停协议见 [SKILL.md](SKILL.md)。
 
-启动时运行 `run workflow.md --json`，直接进入第一步并展示 `imagePath` 指向的 SVG。后续推进或提交后，使用 `status <session-id> --image --json` 刷新图片。SVG 由 CLI 离线生成。
+启动时运行 `run workflow.md --json`，直接进入第一步并展示 `imagePath` 指向的 SVG。后续推进或提交后，使用 `status <session-id> --image --json` 刷新图片。流程结束时直接展示最后一次 run 返回的 SVG。需要查阅执行明细时可按需使用 `view`。
 
 程序统一分配：黄色「✅」、灰色「⏳」、蓝色「🔄」、红色「❌」；暂停或阻塞标红并写「🚧」，跳过标灰并写「⏭️」。只有推进时通过验证并封存证据才将执行节点标为完成，提交通过草稿仍显示进行中。
 
@@ -90,3 +90,5 @@ CLI 本身不需要网络。HTML 报告的图表从 jsDelivr 加载 Mermaid，�
 默认会话存储在 `~/.dynamic-workflow/sessions`，可通过 `DW_SESSIONS_DIR` 指定其他目录。
 
 许可证：[MIT](LICENSE)。内置依赖的版权说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+交付报告或调研结论时（包括只要求给出结论的调研），优先提供可交互的 HTML 文件，并在最终回复中附上链接。可按内容加入证据展开或结果筛选；用户指定格式时，以指定格式为准。

@@ -3028,7 +3028,7 @@ var require_package = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "@byted/dynamic-workflow",
-      version: "2.5.0",
+      version: "2.6.0",
       description: "Dynamic workflow engine driven by typed Mermaid flowcharts",
       main: "dist/index.js",
       types: "dist/index.d.ts",
@@ -3132,7 +3132,7 @@ done condition in Task scope. For a mixed task, compose only the necessary stage
 
 | Route | Useful stages | Evidence to require in Acceptance |
 |-------|---------------|-----------------------------------|
-| Investigation | Identify the subject, collect sources, answer the question | Cite primary sources or file locations for material claims. Distinguish observations from inference and identify unresolved questions. |
+| Investigation | Identify the subject, collect sources, answer the question | Cite primary sources or file locations for material claims. Distinguish observations from inference and identify unresolved questions. Deliver the findings using the HTML preference below, even when the user only asks for conclusions. |
 | Bug fix | Capture the failure, locate its cause, repair, repeat the check | Record the triggering input and observed failure, then the outcome of the same check after repair. If reproduction is unavailable, document the gap and strongest available evidence. |
 | Feature | Define the user's scenario, implement, exercise the normal entry point | Capture what a user can observe for the requested scenario and any relevant failure case. |
 | Refactoring | Identify the behavior to preserve, change structure, compare | Exercise the same representative inputs before and after; record outputs and relevant side effects. |
@@ -3177,6 +3177,7 @@ Produce ONE \`.md\` file with exactly this structure:
    - The FIRST prompt must stand alone \u2014 initial run context contains only \`flowVersion\`, so it must not depend on unresolved \`{{variables}}\`. Later prompts may interpolate \`{{variable}}\` from accepted handoff context.
 5. For every \`judge\` node, \`### BranchLabel\` subsections matching the edge labels exactly, with objective criteria for each branch.
 6. Plan at least one genuine file-backed output artifact for every exec node within authorized permissions. Dialogue-only delivery is insufficient.
+   Deliver the final workflow status as its generated SVG. Generate a separate session report only on request. For task reports and investigation findings, prefer a standalone interactive HTML deliverable where practical. Choose an interaction that helps the reader inspect the findings, such as expandable evidence. Include the report artifact in the handoff and link it in the final reply. Follow any format the user explicitly requests.
 7. A flow with loop-backs should declare an optional \`## Budget\` section with \`max_total_visits: 300\` and \`max_node_visits: 25\` (these are also the defaults; \`0\` disables a limit). Budget pauses preserve visits and receipts; they do not imply completion.
 8. For execution nodes with concrete requirements, declare \`### Acceptance\` as \`- [id] observable criterion\` items. Passing submissions must cover every item using \`submit --coverage '[{"id":"id","evidence":"observed result or artifact reference"}]'\`. Evidence must establish the requested behavior, not merely that a field or source string exists.
 9. Optional \`### Checks\` items use \`- [id] description :: verify: {"check":"test","args":["-f","/absolute/artifact"]}\`. Commands run through the verification allowlist with argv and no shell, at submission and advancement, relative to the CLI working directory. Use absolute artifact paths. Project tests run in the authorized worker environment and their logs are evidence. \`### Steps\`, inline \`:: test:\`, shell \`:: run:\`, and \`update\` are unsupported; do not author them. Plain prose/checklists may use other headings such as \`### Work items\`.
@@ -7788,13 +7789,17 @@ async function execute(fileOrUrl, opts) {
   }
   if (opts.session) {
     const sessionId = opts.session;
-    return withSessionLock(sessionId, () => {
+    const { wf: wf2, response } = withSessionLock(sessionId, () => {
       const state2 = deferSessionWrites(readSession(sessionId));
-      const wf2 = parseWorkflowText(state2.flowText);
-      const { state: next, result: result2 } = opts.budget !== void 0 ? raiseBudget(wf2, state2, JSON.parse(opts.budget), opts.reason) : opts.choice === void 0 ? advanceSession(wf2, state2) : applyChoice(wf2, state2, opts.choice, opts.reason);
+      const wf3 = parseWorkflowText(state2.flowText);
+      const { state: next, result: result2 } = opts.budget !== void 0 ? raiseBudget(wf3, state2, JSON.parse(opts.budget), opts.reason) : opts.choice === void 0 ? advanceSession(wf3, state2) : applyChoice(wf3, state2, opts.choice, opts.reason);
       writeSession(next);
-      return { ...result2, plan: derivePlan(wf2, next), display: deriveFlowDisplay(wf2, next) };
+      return { wf: wf3, response: { ...result2, plan: derivePlan(wf3, next), display: deriveFlowDisplay(wf3, next) } };
     });
+    if (response.output.type === "end") {
+      return { ...response, imagePath: await writeFlowImage(wf2, response.display) };
+    }
+    return response;
   }
   if (!fileOrUrl) {
     throw new Error("Provide a workflow file/URL or --session <id>");
@@ -7885,10 +7890,6 @@ Apply choice:`);
   if (r.output.type === "paused") {
     console.log(`Budget paused: ${JSON.stringify(r.output.budget)}`);
     console.log(`After the user authorizes increased limits, use --budget '{"max_total_visits":600,"max_node_visits":50}' --reason "...", or --choice stop.`);
-  }
-  if (r.output.type === "end") {
-    console.log("\n\u2713 Workflow finished. Generate the final report:");
-    console.log(`  ${cli} view ${r.sessionId}`);
   }
   if (r.output.confirmation) {
     console.log("\nconfirmation=" + JSON.stringify(r.output.confirmation));
