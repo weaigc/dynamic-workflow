@@ -74,18 +74,12 @@ verification requirements.
 
 ## Show the program-generated flow, then start automatically
 
-Before executing each user-assigned task while this skill is in use, obtain and
-present the program-generated flow, then immediately start the authorized work
-without asking for routine confirmation. Once the workflow is authored and
-validated with `doctor`, run:
-
-```bash
-node "$DW_CLI" status workflow.md --image --json
-```
-
-Embed the program-generated SVG from `imagePath` in the conversation. The CLI
-draws the graph, colors, and status emoji. After every successful `run` or
-`submit`, call `status <session-id> --image --json` and embed the updated image.
+For authorized execution, start directly with `run workflow.md --json`. This
+validates the definition, enters the first actionable step, and returns its
+prompt or choices together with `imagePath`. Embed that SVG and act on the
+returned step. For authoring-only previews, use `status workflow.md --image --json`.
+After subsequent advances or submissions, use `status <session-id> --image --json`
+when refreshing the image.
 If the host cannot show SVG images, provide the generated image file and show
 `display.markdown` verbatim as a fallback.
 
@@ -112,9 +106,8 @@ artifacts enter the new flow, including a validation or import step if needed
 to produce declared inputs. Keep the original workflow snapshot and session
 JSON intact.
 
-Run `doctor <revised.md> --json` and resolve validation errors. Then run
-`status <revised.md> --image --json`, embed the returned image,
-and start with `run <revised.md> --json`. Continue using the prompts, acceptance
+Start the revised plan with `run <revised.md> --json` and embed its SVG.
+Continue using the prompts, acceptance
 checks, and branches returned by the engine. Changes within the authorized
 scope can proceed immediately. Significant scope changes require clarification.
 
@@ -289,12 +282,10 @@ Each `run` returns a derived `plan` with node ID, label, type, visits and status
 
 ## Execution loop
 
-Before step 2, run `status workflow.md --image --json` and embed the image.
-Proceed through the execution loop and refresh the image after each successful
-`run` and `submit`.
+Start with `run` and embed its returned SVG. Use `doctor` separately when authoring or diagnosing a definition.
 
 ```
-1. doctor workflow.md          # validate + generate workflowId
+1. Optional: doctor workflow.md  # diagnose or write workflowId
 2. run workflow.md --json      # → { sessionId, stateFile, output.type, output.prompt, output.attemptId }
 3. Dispatch output.prompt to a sub-agent (thinking level = output.thinking)
 4. submit --session <id> --attempt <id> --summary "..." \

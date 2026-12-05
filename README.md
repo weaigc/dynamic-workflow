@@ -35,7 +35,7 @@ node "$DW_CLI" run workflow.md --json
 
 `create` 生成用于编写工作流的提示词，之后由 agent 编写 Markdown 定义。`run` 输出当前节点的任务和 attempt ID；agent 完成任务后通过 `submit` 交付产物及验证命令，再继续推进。完整格式、并行、验收及暂停协议见 [SKILL.md](SKILL.md)。
 
-执行前运行 `status workflow.md --image --json`，直接展示 `imagePath` 指向的 SVG。每次成功运行或提交后，使用 `status <session-id> --image --json` 刷新图片。SVG 由 CLI 离线生成。
+启动时运行 `run workflow.md --json`，直接进入第一步并展示 `imagePath` 指向的 SVG。后续推进或提交后，使用 `status <session-id> --image --json` 刷新图片。SVG 由 CLI 离线生成。
 
 程序统一分配：黄色「✅」、灰色「⏳」、蓝色「🔄」、红色「❌」；暂停或阻塞标红并写「🚧」，跳过标灰并写「⏭️」。只有推进时通过验证并封存证据才将执行节点标为完成，提交通过草稿仍显示进行中。
 

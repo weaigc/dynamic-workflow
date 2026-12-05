@@ -3028,7 +3028,7 @@ var require_package = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "@byted/dynamic-workflow",
-      version: "2.4.0",
+      version: "2.5.0",
       description: "Dynamic workflow engine driven by typed Mermaid flowcharts",
       main: "dist/index.js",
       types: "dist/index.d.ts",
@@ -3201,7 +3201,7 @@ Produce ONE \`.md\` file with exactly this structure:
 
 ## After authoring
 
-Validate the file with \`doctor <file.md>\` and fix all errors before use. Run \`status <file.md> --image --json\` and display the SVG at \`imagePath\`. After each successful run or submission, refresh the image with \`status <session-id> --image --json\`. Once the user has requested execution, show the preview and begin automatically without routine confirmation. Authoring-only requests stop before \`run\`.
+For authorized execution, start with \`run <file.md> --json\`, embed the returned SVG from \`imagePath\`, and handle the returned step. For authoring-only work, validate with \`doctor\` and preview with \`status <file.md> --image --json\`.
 
 Now author the workflow.md for the request above.`;
 }
@@ -4694,562 +4694,6 @@ ${mermaid}
 ${legend}`;
   return { format: "mermaid", phase, mermaid, legend, markdown, nodes };
 }
-
-// src/commands/run.ts
-async function runRun(fileOrUrl, opts) {
-  try {
-    const result = await execute(fileOrUrl, opts);
-    if (opts.json) {
-      console.log(JSON.stringify(result, null, 2));
-    } else {
-      printHuman2(result);
-    }
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (opts.json) {
-      console.error(JSON.stringify({ error: msg }));
-    } else {
-      console.error("Error:", msg);
-    }
-    process.exit(1);
-  }
-}
-async function execute(fileOrUrl, opts) {
-  if (opts.budget !== void 0 && (!opts.session || opts.choice !== void 0 || fileOrUrl !== void 0)) {
-    throw new Error("--budget requires --session and cannot be combined with a file or --choice");
-  }
-  if (opts.session) {
-    const sessionId = opts.session;
-    return withSessionLock(sessionId, () => {
-      const state2 = deferSessionWrites(readSession(sessionId));
-      const wf2 = parseWorkflowText(state2.flowText);
-      const { state: next, result: result2 } = opts.budget !== void 0 ? raiseBudget(wf2, state2, JSON.parse(opts.budget), opts.reason) : opts.choice === void 0 ? advanceSession(wf2, state2) : applyChoice(wf2, state2, opts.choice, opts.reason);
-      writeSession(next);
-      return { ...result2, plan: derivePlan(wf2, next), display: deriveFlowDisplay(wf2, next) };
-    });
-  }
-  if (!fileOrUrl) {
-    throw new Error("Provide a workflow file/URL or --session <id>");
-  }
-  const flowText = await loadFlowText(fileOrUrl);
-  const docResult = validate(flowText);
-  if (!docResult.valid) {
-    throw new Error(
-      `Workflow validation failed:
-${docResult.errors.map((e) => "  " + e).join("\n")}`
-    );
-  }
-  const wf = parseWorkflowText(flowText);
-  const startNode = [...wf.nodes.values()].find((n) => n.type === "start");
-  if (!startNode) throw new Error("Workflow has no :::start node");
-  const state = createSession(flowText, startNode.id, void 0, true);
-  const { state: s2, result } = startSession(wf, state);
-  writeSession(s2);
-  return { ...result, plan: derivePlan(wf, s2), display: deriveFlowDisplay(wf, s2) };
-}
-async function loadFlowText(fileOrUrl) {
-  if (/^https?:\/\//i.test(fileOrUrl)) {
-    return fetchUrl(fileOrUrl);
-  }
-  const abs = path4.resolve(fileOrUrl);
-  if (!fs6.existsSync(abs)) throw new Error(`File not found: ${abs}`);
-  return fs6.readFileSync(abs, "utf-8");
-}
-function fetchUrl(url) {
-  return new Promise((resolve7, reject) => {
-    const mod = url.startsWith("https") ? https : http;
-    mod.get(url, (res) => {
-      if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        resolve7(fetchUrl(res.headers.location));
-        return;
-      }
-      if (res.statusCode !== 200) {
-        reject(new Error(`HTTP ${res.statusCode} fetching ${url}`));
-        return;
-      }
-      const chunks = [];
-      res.on("data", (c) => chunks.push(c));
-      res.on("end", () => resolve7(Buffer.concat(chunks).toString("utf-8")));
-      res.on("error", reject);
-    }).on("error", reject);
-  });
-}
-function printHuman2(r) {
-  const cli = 'node "$DW_CLI"';
-  if (r.display) console.log(r.display.markdown + "\n");
-  console.log(`Session: ${r.sessionId}`);
-  console.log(`State:   ${r.stateFile}`);
-  console.log(`Output:  ${r.output.type}  node=${r.output.id}`);
-  if (r.plan) console.log(`Plan: ${r.plan.map((item) => `${item.id}=${item.status}`).join(", ")}`);
-  if (r.output.type === "exec" || r.output.type === "exec-parallel") {
-    if (r.output.attemptId) console.log(`Attempt: ${r.output.attemptId}`);
-    if (r.output.parallelAttemptIds?.length) {
-      console.log(`Parallel attempts: ${r.output.parallelAttemptIds.join(", ")}`);
-    }
-    if (r.output.thinking) console.log(`Thinking: ${r.output.thinking}`);
-    if (r.output.missingInputs?.length) {
-      console.warn(`\u26A0 Missing required inputs: ${r.output.missingInputs.join(", ")}`);
-    }
-    console.log("\n\u2500\u2500 Prompt \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
-    console.log(r.output.prompt);
-    console.log("\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
-    console.log("\nDeliver via submit, then advance:");
-    console.log(`  ${cli} submit --session ${r.sessionId} --attempt <id> --summary "..." \\`);
-    console.log(`    --artifact /abs/file.md --verify 'grep:["-c","pattern","/abs/file.md"]' \\`);
-    console.log(`    --verdict pass --evidence "..."`);
-    console.log(`  ${cli} run --session ${r.sessionId} --json`);
-  }
-  if (r.output.type === "ask") {
-    console.log("Choices:");
-    for (const c of r.output.choices ?? []) console.log(`  - ${c}`);
-    if (r.output.judge_prompt) {
-      console.log("\n\u2500\u2500 Judge prompt \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
-      console.log(r.output.judge_prompt);
-      console.log("\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
-    }
-    console.log(`
-Apply choice:`);
-    console.log(`  ${cli} run --session ${r.sessionId} --choice "<branch>" --json`);
-  }
-  if (r.output.type === "paused") {
-    console.log(`Budget paused: ${JSON.stringify(r.output.budget)}`);
-    console.log(`After the user authorizes increased limits, use --budget '{"max_total_visits":600,"max_node_visits":50}' --reason "...", or --choice stop.`);
-  }
-  if (r.output.type === "end") {
-    console.log("\n\u2713 Workflow finished. Generate the final report:");
-    console.log(`  ${cli} view ${r.sessionId}`);
-  }
-  if (r.output.confirmation) {
-    console.log("\nconfirmation=" + JSON.stringify(r.output.confirmation));
-  }
-}
-
-// src/commands/submit.ts
-var fs7 = __toESM(require("fs"));
-var path5 = __toESM(require("path"));
-function runSubmit(opts) {
-  try {
-    const result = withSessionLock(opts.session, () => doSubmit(opts));
-    if (opts.json) {
-      console.log(JSON.stringify(result, null, 2));
-    } else {
-      if (result.display) console.log(result.display.markdown + "\n");
-      if (result.ok) {
-        console.log(`\u2713 Submitted attempt ${opts.attempt}`);
-        const vrs = result.verificationResults;
-        if (vrs?.length) {
-          for (const r of vrs) {
-            const mark = r.passed ? "\u2713" : "\u2717";
-            console.log(`  ${mark} ${r.command.label}: ${r.passed ? r.stdout.slice(0, 80) : r.failReason}`);
-          }
-        }
-      } else {
-        const errs = result.errors;
-        console.error(`\u2717 Submit failed: ${errs?.join("; ")}`);
-      }
-    }
-    if (!result.ok) process.exitCode = 1;
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (opts.json) console.error(JSON.stringify({ ok: false, error: msg }));
-    else console.error("Error:", msg);
-    process.exit(1);
-  }
-}
-function doSubmit(opts) {
-  const state = deferSessionWrites(readSession(opts.session));
-  const attempt = findAttempt(state, opts.attempt);
-  if (!attempt || attempt.nodeId !== state.vmState.currentNodeId || attempt.sealed || state.finished || state.vmState.status === "paused") {
-    return { ok: false, errors: [`Attempt ${opts.attempt} is not active in session ${opts.session}`] };
-  }
-  const artifacts = opts.artifact.map((a) => path5.resolve(a));
-  const verificationCmds = opts.verify.map(parseVerifyFlag);
-  const wf = parseWorkflowText(state.flowText);
-  const node = wf.nodes.get(attempt.nodeId);
-  if (!node) return { ok: false, errors: [`Unknown node: ${attempt.nodeId}`] };
-  const required = node.requiredText;
-  const coverage = opts.coverage === void 0 ? void 0 : JSON.parse(opts.coverage);
-  let ctx;
-  if (opts.context) {
-    ctx = JSON.parse(opts.context);
-    if (!ctx || typeof ctx !== "object" || Array.isArray(ctx)) {
-      return { ok: false, errors: ["--context must be a JSON object"] };
-    }
-  }
-  const verificationResults = [
-    ...runVerification(verificationCmds),
-    ...opts.verdict === "pass" ? verifyRequiredText(required, artifacts) : [],
-    ...opts.verdict === "pass" ? declaredChecks(node) : []
-  ];
-  const errors = verificationResults.filter((r) => !r.passed).map((r) => `Verification failed: ${r.command.label} \u2014 ${r.failReason}`);
-  if (opts.verdict === "fail" && coverage !== void 0) errors.push(...coverageErrors(node, coverage, false));
-  if (!opts.summary.trim() || !opts.evidence.trim()) errors.push("Summary and evidence are required");
-  if (opts.verdict === "pass") {
-    errors.push(...coverageErrors(node, coverage));
-    const missing = missingContextKeys(node.outputs, ctx);
-    if (missing.length) errors.push(`Missing declared outputs for node ${node.id}: ${missing.join(", ")}`);
-    if (!artifacts.length || artifacts.some((a) => !fs7.existsSync(a))) errors.push("Existing artifacts are required");
-    if (!required?.length && !verificationCmds.length && !node.checks?.length) errors.push("At least one verification is required");
-  }
-  if (errors.length) return { ok: false, errors, verificationResults };
-  const updated = patchAttempt(state, opts.attempt, {
-    handoff: {
-      summary: opts.summary,
-      artifacts,
-      verification: verificationCmds,
-      ...ctx ? { context: ctx } : {}
-    },
-    acceptance: {
-      verdict: opts.verdict,
-      summary: opts.evidence,
-      evidence: opts.evidence,
-      ...coverage === void 0 ? {} : { coverage }
-    }
-  });
-  writeSession(updated);
-  return { ok: true, attemptId: opts.attempt, verificationResults, display: deriveFlowDisplay(wf, updated) };
-}
-function parseVerifyFlag(raw) {
-  const colonIdx = raw.indexOf(":");
-  if (colonIdx === -1) return { check: raw };
-  const check = raw.slice(0, colonIdx);
-  const rest = raw.slice(colonIdx + 1);
-  if (!rest.startsWith("[")) return { check, args: [rest] };
-  const match = rest.match(/^(\[(?:\s|,|"(?:\\.|[^"\\])*")*\])(?::(.*))?$/s);
-  if (!match) throw new Error("Invalid --verify syntax");
-  const args = JSON.parse(match[1]);
-  if (match[2] === void 0) return { check, args };
-  const { label: label2, expected_exit, expected_min, expected_pattern } = JSON.parse(match[2]);
-  if (label2 !== void 0 && typeof label2 !== "string" || expected_pattern !== void 0 && typeof expected_pattern !== "string" || expected_exit !== void 0 && !Number.isInteger(expected_exit) || expected_min !== void 0 && !Number.isFinite(expected_min)) {
-    throw new Error("Invalid --verify assertion options");
-  }
-  return { check, args, label: label2, expected_exit, expected_min, expected_pattern };
-}
-
-// src/commands/view.ts
-var fs8 = __toESM(require("fs"));
-var path6 = __toESM(require("path"));
-var os = __toESM(require("os"));
-var import_child_process2 = require("child_process");
-function runView(target, opts) {
-  try {
-    performView(target, opts);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (opts.json) console.error(JSON.stringify({ ok: false, error: message }));
-    else console.error("Error:", message);
-    process.exitCode = 1;
-  }
-}
-function performView(target, opts) {
-  const looksLikeSession = /^[0-9a-f]{16}$/.test(target) && !fs8.existsSync(target);
-  let html;
-  let reportPath;
-  let display;
-  if (looksLikeSession) {
-    const rendered = withSessionLock(target, () => {
-      const state = readSession(target);
-      const wf = parseWorkflowText(state.flowText);
-      const display2 = deriveFlowDisplay(wf, state);
-      const dest = path6.resolve(opts.out ?? autoPath(target));
-      writeReport(dest, renderSessionReport(state, wf, display2), [
-        state.stateFile,
-        ...state.execution.attempts.flatMap((a) => a.handoff?.artifacts ?? [])
-      ]);
-      if (!opts.json) {
-        console.log(`Session report: ${dest}`);
-        if (state.execution.pause) console.warn(`\u26A0 Session paused: ${state.execution.pause.reason}`);
-      }
-      return { dest, display: display2 };
-    });
-    reportPath = rendered.dest;
-    display = rendered.display;
-  } else {
-    const abs = path6.resolve(target);
-    if (!fs8.existsSync(abs)) {
-      console.error(`File not found: ${abs}`);
-      process.exit(1);
-    }
-    const text = fs8.readFileSync(abs, "utf-8");
-    const wf = parseWorkflowText(text);
-    display = deriveFlowDisplay(wf);
-    html = renderStaticPreview(wf, display);
-    const dest = opts.out ?? autoPath(path6.basename(target, ".md") + "-preview");
-    reportPath = path6.resolve(dest);
-    writeReport(reportPath, html, [abs]);
-    if (!opts.json) console.log(`Flow preview: ${reportPath}`);
-  }
-  if (opts.open) openBrowser(reportPath);
-  if (opts.json) {
-    console.log(JSON.stringify({ ok: true, reportPath, display }, null, 2));
-  } else {
-    console.log(display.markdown);
-  }
-}
-function autoPath(base) {
-  const dir = path6.join(os.tmpdir(), "dynamic-workflow-reports");
-  if (!fs8.existsSync(dir)) fs8.mkdirSync(dir, { recursive: true });
-  return path6.join(dir, `${base}.html`);
-}
-function openBrowser(filePath) {
-  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer.exe" : "xdg-open";
-  (0, import_child_process2.spawnSync)(command, [filePath], { stdio: "ignore", timeout: 5e3 });
-}
-function canonicalPath(value) {
-  const absolute = path6.resolve(value);
-  try {
-    return fs8.realpathSync(absolute);
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    const parent = path6.dirname(absolute);
-    return parent === absolute ? absolute : path6.join(canonicalPath(parent), path6.basename(absolute));
-  }
-}
-function writeReport(dest, html, protectedFiles) {
-  const resolved = canonicalPath(dest);
-  const stateDir = canonicalPath(sessionsDir());
-  const relative2 = path6.relative(stateDir, resolved);
-  if (relative2 === "" || !relative2.startsWith(".." + path6.sep) && relative2 !== ".." && !path6.isAbsolute(relative2)) {
-    throw new Error("Report destination must be outside the session state directory");
-  }
-  const destStat = fs8.existsSync(dest) ? fs8.statSync(dest) : void 0;
-  for (const file of protectedFiles) {
-    let sameInode = false;
-    if (destStat && fs8.existsSync(file)) {
-      const stat = fs8.statSync(file);
-      sameInode = destStat.dev === stat.dev && destStat.ino === stat.ino;
-    }
-    if (resolved === canonicalPath(file) || sameInode) throw new Error(`Report destination would overwrite a protected workflow, state or artifact: ${file}`);
-  }
-  const tmpDir = fs8.mkdtempSync(path6.join(path6.dirname(dest), ".dw-report-"));
-  try {
-    const tmp = path6.join(tmpDir, "report.html");
-    fs8.writeFileSync(tmp, html, "utf8");
-    fs8.renameSync(tmp, dest);
-  } finally {
-    fs8.rmSync(tmpDir, { recursive: true, force: true });
-  }
-}
-function renderStaticPreview(wf, display) {
-  const title = wf.title ?? "Workflow Preview";
-  return page(title, `
-    <h1>${esc(title)}</h1>
-    <div class="mermaid">${esc(display.mermaid)}</div>
-    <p>${esc(display.legend)}</p>
-    ${renderNodesTable(wf)}
-  `);
-}
-function renderSessionReport(state, wf, display) {
-  const title = wf.title ?? `Session ${state.sessionId}`;
-  return page(title, `
-    <h1>${esc(title)}</h1>
-    <div class="meta">
-      ${statusBadge(state)}
-      <span class="meta-item">Session: <code>${state.sessionId}</code></span>
-      <span class="meta-item">Rev: ${state.revision}</span>
-      <span class="meta-item">Created: ${state.createdAt}</span>
-      <span class="meta-item">Updated: ${state.updatedAt}</span>
-    </div>
-
-    <details open>
-      <summary>Flow diagram</summary>
-      <p>${esc(display.markdown.split("\n")[0])}</p>
-      <div class="mermaid">${esc(display.mermaid)}</div>
-      <p>${esc(display.legend)}</p>
-    </details>
-
-    ${state.execution.pause ? renderPause(state) : ""}
-    ${renderPlan(state, wf)}
-    ${renderTimeline(state, wf)}
-    ${renderDecisions(state)}
-    ${renderFailures(state)}
-    ${renderNodesTable(wf)}
-  `);
-}
-function statusBadge(state) {
-  const s = state.vmState.status;
-  const cls = s === "finished" ? "badge-green" : s === "paused" ? "badge-yellow" : "badge-blue";
-  return `<span class="badge ${cls}">${s}</span>`;
-}
-function renderPause(state) {
-  const p = state.execution.pause;
-  return `<div class="card pause-card">
-    <h3>\u26A0 Session Paused</h3>
-    <p><strong>Node:</strong> <code>${esc(p.nodeId)}</code></p>
-    <p><strong>Reason:</strong> ${esc(p.reason)}</p>
-    <p><strong>Failures:</strong> ${p.failureCount}</p>
-    <p><strong>At:</strong> ${p.at}</p>
-    <p>${p.kind === "budget" ? "Increase limits with --budget and --reason after user authorization, or use --choice stop." : `After the user chooses, use run --session ${state.sessionId} --choice retry --reason &quot;user instruction&quot;, or --choice stop.`}</p>
-  </div>`;
-}
-function renderPlan(state, wf) {
-  const rows = derivePlan(wf, state).map((item) => `<tr><td>${esc(item.label)} (<code>${esc(item.id)}</code>)</td><td>${item.status}</td><td>${item.visits}</td></tr>`).join("");
-  return `<div class="section"><h2>Execution Plan</h2><table><thead><tr><th>Node</th><th>Status</th><th>Visits</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-}
-function renderTimeline(state, wf) {
-  if (state.execution.attempts.length === 0) return "";
-  const rows = state.execution.attempts.map((a, i) => renderAttempt(a, i + 1, wf));
-  return `<div class="section">
-    <h2>Execution History (${state.execution.attempts.length} attempts)</h2>
-    ${rows.join("\n")}
-  </div>`;
-}
-function renderAttempt(a, num, wf) {
-  const node = wf.nodes.get(a.nodeId);
-  const nodeLabel = node ? `${esc(node.label)} (${esc(a.nodeId)})` : esc(a.nodeId);
-  const verdict = a.acceptance?.verdict;
-  const verdictBadge = verdict && a.sealed ? `<span class="badge ${verdict === "pass" ? "badge-green" : "badge-red"}">${verdict}</span>` : `<span class="badge badge-blue">${verdict ? `draft ${verdict}` : a.status}</span>`;
-  const slotBadge = a.parallelSlot !== void 0 ? `<span class="badge badge-gray">slot ${a.parallelSlot}</span>` : "";
-  const thinkingBadge = node?.thinking ? `<span class="badge badge-thinking-${node.thinking}">thinking:${node.thinking}</span>` : "";
-  const verRows = (a.verificationResults ?? []).map(
-    (r) => `<tr class="${r.passed ? "" : "vr-fail"}">
-      <td>${esc(r.command.label ?? r.command.check)}</td>
-      <td><code>${esc([r.command.check, ...r.command.args ?? []].join(" ").slice(0, 80))}</code></td>
-      <td>${r.passed ? "\u2713" : "\u2717 " + esc(r.failReason ?? "")}</td>
-      <td><code>${esc(r.stdout.slice(0, 60))}</code></td>
-    </tr>`
-  ).join("");
-  const artList = (a.handoff?.artifacts ?? []).map((p) => {
-    const hash = a.artifactHashes?.[p] ? ` <small>[sha256:${a.artifactHashes[p]}]</small>` : "";
-    return `<li><code>${esc(p)}</code>${hash}</li>`;
-  }).join("");
-  return `<div class="card">
-    <div class="attempt-header">
-      <strong>#${num}</strong>
-      <span>${nodeLabel}</span>
-      ${verdictBadge}
-      ${slotBadge}
-      ${thinkingBadge}
-      ${a.sealed ? '<span class="badge badge-gray">sealed</span>' : ""}
-      <code class="attempt-id">${a.id}</code>
-    </div>
-    ${a.handoff ? `
-      <details>
-        <summary>Handoff: ${esc(a.handoff.summary.slice(0, 80))}${a.handoff.summary.length > 80 ? "\u2026" : ""}</summary>
-        <p><strong>Summary:</strong> ${esc(a.handoff.summary)}</p>
-        ${artList ? `<ul>${artList}</ul>` : ""}
-        ${verRows ? `
-        <table>
-          <thead><tr><th>Label</th><th>Command</th><th>Result</th><th>Output</th></tr></thead>
-          <tbody>${verRows}</tbody>
-        </table>` : ""}
-      </details>` : '<p class="muted">No handoff yet</p>'}
-    ${a.acceptance ? `
-      <div class="acceptance ${verdict === "pass" ? "pass" : "fail"}">
-        <strong>Acceptance (${a.sealed ? verdict : `draft ${verdict}`}):</strong> ${esc(a.acceptance.summary)}<br>
-        <em>Evidence:</em> ${esc(a.acceptance.evidence)}
-        ${a.acceptance.coverage?.length ? `<ul>${a.acceptance.coverage.map((item) => `<li><strong>${esc(item.id)}:</strong> ${esc(item.evidence)}</li>`).join("")}</ul>` : ""}
-      </div>` : ""}
-  </div>`;
-}
-function renderDecisions(state) {
-  if (state.execution.decisions.length === 0) return "";
-  const rows = state.execution.decisions.map(
-    (d) => `<tr>
-      <td><code>${esc(d.nodeId)}</code></td>
-      <td><strong>${esc(d.branch)}</strong></td>
-      <td>${d.reason ? esc(d.reason) : "\u2014"}</td>
-      <td>${d.at}</td>
-    </tr>`
-  ).join("");
-  return `<div class="section">
-    <h2>Decisions</h2>
-    <table><thead><tr><th>Node</th><th>Branch</th><th>Reason</th><th>At</th></tr></thead>
-    <tbody>${rows}</tbody></table>
-  </div>`;
-}
-function renderFailures(state) {
-  if (state.execution.failures.length === 0) return "";
-  const rows = state.execution.failures.map(
-    (f) => `<tr>
-      <td><code>${esc(f.nodeId)}</code></td>
-      <td><code>${esc(f.attemptId)}</code></td>
-      <td>${esc(f.reason)}</td>
-      <td>${f.at}</td>
-    </tr>`
-  ).join("");
-  return `<div class="section">
-    <h2>Failures (${state.execution.failures.length})</h2>
-    <table><thead><tr><th>Node</th><th>Attempt</th><th>Reason</th><th>At</th></tr></thead>
-    <tbody>${rows}</tbody></table>
-  </div>`;
-}
-function renderNodesTable(wf) {
-  const rows = [...wf.nodes.values()].map(
-    (n) => `<tr>
-      <td><code>${esc(n.id)}</code></td>
-      <td>${esc(n.label)}</td>
-      <td><span class="badge badge-type-${n.type}">${n.type}</span></td>
-      <td>${wf.nodePrompts.has(n.id) ? "\u2713" : "\u2014"}</td>
-    </tr>`
-  ).join("");
-  return `<div class="section">
-    <h2>Nodes</h2>
-    <table><thead><tr><th>ID</th><th>Label</th><th>Type</th><th>Prompt</th></tr></thead>
-    <tbody>${rows}</tbody></table>
-  </div>`;
-}
-function page(title, body) {
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title>
-<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-<style>
-  *{box-sizing:border-box}
-  body{font-family:system-ui,sans-serif;max-width:1100px;margin:0 auto;padding:1.5rem 2rem;color:#1a1a1a;background:#fafafa}
-  h1{font-size:1.6rem;border-bottom:2px solid #e2e8f0;padding-bottom:.5rem}
-  h2{font-size:1.1rem;color:#2d3748;margin-top:1.5rem}
-  code{background:#edf2f7;padding:.1em .35em;border-radius:3px;font-size:.9em}
-  table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.5rem 0}
-  th{background:#edf2f7;text-align:left;padding:.4rem .6rem;font-weight:600}
-  td{padding:.35rem .6rem;border-bottom:1px solid #e2e8f0;vertical-align:top}
-  details{margin:.5rem 0}
-  summary{cursor:pointer;font-weight:500;padding:.3rem 0}
-  .meta{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 1rem;align-items:center}
-  .meta-item{font-size:.85rem;color:#666}
-  .badge{padding:.15em .55em;border-radius:4px;font-size:.78rem;font-weight:600}
-  .badge-blue{background:#bee3f8;color:#1a365d}
-  .badge-green{background:#c6f6d5;color:#1a4731}
-  .badge-yellow{background:#fefcbf;color:#744210}
-  .badge-red{background:#fed7d7;color:#742a2a}
-  .badge-gray{background:#e2e8f0;color:#4a5568}
-  .badge-type-start{background:#bee3f8;color:#1a365d}
-  .badge-type-exec{background:#e9d8fd;color:#44337a}
-  .badge-type-judge{background:#fef3c7;color:#78350f}
-  .badge-type-human{background:#d1fae5;color:#064e3b}
-  .badge-type-end{background:#e2e8f0;color:#1a202c}
-  .badge-type-exec-parallel{background:#fbb6ce;color:#702459}
-  .badge-thinking-low{background:#e6fffa;color:#234e52}
-  .badge-thinking-medium{background:#bee3f8;color:#1a365d}
-  .badge-thinking-high{background:#e9d8fd;color:#44337a}
-  .vr-fail{background:#fff5f5}
-  .card{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;margin:.6rem 0}
-  .pause-card{border-color:#f6ad55;background:#fffaf0}
-  .attempt-header{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-bottom:.5rem}
-  .attempt-id{font-size:.78rem;color:#718096;margin-left:auto}
-  .acceptance{margin-top:.5rem;padding:.5rem .75rem;border-radius:5px;font-size:.9rem}
-  .acceptance.pass{background:#f0fff4;border-left:3px solid #38a169}
-  .acceptance.fail{background:#fff5f5;border-left:3px solid #e53e3e}
-  .muted{color:#a0aec0;font-style:italic}
-  .section{margin-top:1.5rem}
-  .mermaid{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;overflow:auto}
-</style>
-</head>
-<body>
-${body}
-<script>mermaid.initialize({startOnLoad:true,theme:'neutral',flowchart:{curve:'basis'}});</script>
-</body>
-</html>`;
-}
-function esc(s) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-// src/commands/status.ts
-var fs9 = __toESM(require("fs"));
 
 // src/engine/image.ts
 var import_promises = require("fs/promises");
@@ -8282,7 +7726,7 @@ async function writeFlowImage(workflow, display) {
   const edges = workflow.edges.map((edge) => ({
     tail: aliases.get(edge.from),
     head: aliases.get(edge.to),
-    attributes: { label: graphLabel(edge.label ?? "") }
+    attributes: { label: edge.label ? graphLabel(edge.label) : "" }
   }));
   const viz = await instance();
   const svg = viz.renderString({
@@ -8298,11 +7742,585 @@ async function writeFlowImage(workflow, display) {
   await (0, import_promises.writeFile)(imagePath, svg.slice(svg.indexOf("<svg")), "utf8");
   return imagePath;
 }
+var graphemes = new Intl.Segmenter(void 0, { granularity: "grapheme" });
 function graphLabel(text) {
-  return text.replace(/[\r\n\t]/g, " ").replace(/\\/g, "\\\\");
+  const rows = [];
+  let line = "";
+  let width = 0;
+  function flush() {
+    const escaped = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\\/g, "&#92;");
+    rows.push(`<TR><TD ALIGN="LEFT" WIDTH="${width + 4}" HEIGHT="21">${escaped}</TD></TR>`);
+    line = "";
+    width = 0;
+  }
+  for (const { segment } of graphemes.segment(text.replace(/[\r\n\t]/g, " "))) {
+    const advance = segment === " " ? 5 : /^[\x21-\x7e]$/.test(segment) ? 12 : 17;
+    if (width + advance > 250 && line) flush();
+    line += segment;
+    width += advance;
+  }
+  flush();
+  return { html: `<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="0">${rows.join("")}</TABLE>` };
+}
+
+// src/commands/run.ts
+async function runRun(fileOrUrl, opts) {
+  try {
+    const result = await execute(fileOrUrl, opts);
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      printHuman2(result);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (opts.json) {
+      console.error(JSON.stringify({ error: msg }));
+    } else {
+      console.error("Error:", msg);
+    }
+    process.exit(1);
+  }
+}
+async function execute(fileOrUrl, opts) {
+  if (opts.budget !== void 0 && (!opts.session || opts.choice !== void 0 || fileOrUrl !== void 0)) {
+    throw new Error("--budget requires --session and cannot be combined with a file or --choice");
+  }
+  if (opts.session) {
+    const sessionId = opts.session;
+    return withSessionLock(sessionId, () => {
+      const state2 = deferSessionWrites(readSession(sessionId));
+      const wf2 = parseWorkflowText(state2.flowText);
+      const { state: next, result: result2 } = opts.budget !== void 0 ? raiseBudget(wf2, state2, JSON.parse(opts.budget), opts.reason) : opts.choice === void 0 ? advanceSession(wf2, state2) : applyChoice(wf2, state2, opts.choice, opts.reason);
+      writeSession(next);
+      return { ...result2, plan: derivePlan(wf2, next), display: deriveFlowDisplay(wf2, next) };
+    });
+  }
+  if (!fileOrUrl) {
+    throw new Error("Provide a workflow file/URL or --session <id>");
+  }
+  const flowText = await loadFlowText(fileOrUrl);
+  const docResult = validate(flowText);
+  if (!docResult.valid) {
+    throw new Error(
+      `Workflow validation failed:
+${docResult.errors.map((e) => "  " + e).join("\n")}`
+    );
+  }
+  const wf = parseWorkflowText(flowText);
+  const startNode = [...wf.nodes.values()].find((n) => n.type === "start");
+  if (!startNode) throw new Error("Workflow has no :::start node");
+  const state = createSession(flowText, startNode.id, void 0, true);
+  const { state: s2, result } = startSession(wf, state);
+  const display = deriveFlowDisplay(wf, s2);
+  const imagePath = await writeFlowImage(wf, display);
+  writeSession(s2);
+  return { ...result, plan: derivePlan(wf, s2), display, imagePath };
+}
+async function loadFlowText(fileOrUrl) {
+  if (/^https?:\/\//i.test(fileOrUrl)) {
+    return fetchUrl(fileOrUrl);
+  }
+  const abs = path4.resolve(fileOrUrl);
+  if (!fs6.existsSync(abs)) throw new Error(`File not found: ${abs}`);
+  return fs6.readFileSync(abs, "utf-8");
+}
+function fetchUrl(url) {
+  return new Promise((resolve7, reject) => {
+    const mod = url.startsWith("https") ? https : http;
+    mod.get(url, (res) => {
+      if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        resolve7(fetchUrl(res.headers.location));
+        return;
+      }
+      if (res.statusCode !== 200) {
+        reject(new Error(`HTTP ${res.statusCode} fetching ${url}`));
+        return;
+      }
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolve7(Buffer.concat(chunks).toString("utf-8")));
+      res.on("error", reject);
+    }).on("error", reject);
+  });
+}
+function printHuman2(r) {
+  const cli = 'node "$DW_CLI"';
+  if (r.imagePath) console.log(`SVG: ${r.imagePath}`);
+  else if (r.display) console.log(r.display.markdown + "\n");
+  console.log(`Session: ${r.sessionId}`);
+  console.log(`State:   ${r.stateFile}`);
+  console.log(`Output:  ${r.output.type}  node=${r.output.id}`);
+  if (r.plan) console.log(`Plan: ${r.plan.map((item) => `${item.id}=${item.status}`).join(", ")}`);
+  if (r.output.type === "exec" || r.output.type === "exec-parallel") {
+    if (r.output.attemptId) console.log(`Attempt: ${r.output.attemptId}`);
+    if (r.output.parallelAttemptIds?.length) {
+      console.log(`Parallel attempts: ${r.output.parallelAttemptIds.join(", ")}`);
+    }
+    if (r.output.thinking) console.log(`Thinking: ${r.output.thinking}`);
+    if (r.output.missingInputs?.length) {
+      console.warn(`\u26A0 Missing required inputs: ${r.output.missingInputs.join(", ")}`);
+    }
+    console.log("\n\u2500\u2500 Prompt \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
+    console.log(r.output.prompt);
+    console.log("\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
+    console.log("\nDeliver via submit, then advance:");
+    console.log(`  ${cli} submit --session ${r.sessionId} --attempt <id> --summary "..." \\`);
+    console.log(`    --artifact /abs/file.md --verify 'grep:["-c","pattern","/abs/file.md"]' \\`);
+    console.log(`    --verdict pass --evidence "..."`);
+    console.log(`  ${cli} run --session ${r.sessionId} --json`);
+  }
+  if (r.output.type === "ask") {
+    console.log("Choices:");
+    for (const c of r.output.choices ?? []) console.log(`  - ${c}`);
+    if (r.output.judge_prompt) {
+      console.log("\n\u2500\u2500 Judge prompt \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
+      console.log(r.output.judge_prompt);
+      console.log("\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
+    }
+    console.log(`
+Apply choice:`);
+    console.log(`  ${cli} run --session ${r.sessionId} --choice "<branch>" --json`);
+  }
+  if (r.output.type === "paused") {
+    console.log(`Budget paused: ${JSON.stringify(r.output.budget)}`);
+    console.log(`After the user authorizes increased limits, use --budget '{"max_total_visits":600,"max_node_visits":50}' --reason "...", or --choice stop.`);
+  }
+  if (r.output.type === "end") {
+    console.log("\n\u2713 Workflow finished. Generate the final report:");
+    console.log(`  ${cli} view ${r.sessionId}`);
+  }
+  if (r.output.confirmation) {
+    console.log("\nconfirmation=" + JSON.stringify(r.output.confirmation));
+  }
+}
+
+// src/commands/submit.ts
+var fs7 = __toESM(require("fs"));
+var path5 = __toESM(require("path"));
+function runSubmit(opts) {
+  try {
+    const result = withSessionLock(opts.session, () => doSubmit(opts));
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      if (result.display) console.log(result.display.markdown + "\n");
+      if (result.ok) {
+        console.log(`\u2713 Submitted attempt ${opts.attempt}`);
+        const vrs = result.verificationResults;
+        if (vrs?.length) {
+          for (const r of vrs) {
+            const mark = r.passed ? "\u2713" : "\u2717";
+            console.log(`  ${mark} ${r.command.label}: ${r.passed ? r.stdout.slice(0, 80) : r.failReason}`);
+          }
+        }
+      } else {
+        const errs = result.errors;
+        console.error(`\u2717 Submit failed: ${errs?.join("; ")}`);
+      }
+    }
+    if (!result.ok) process.exitCode = 1;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (opts.json) console.error(JSON.stringify({ ok: false, error: msg }));
+    else console.error("Error:", msg);
+    process.exit(1);
+  }
+}
+function doSubmit(opts) {
+  const state = deferSessionWrites(readSession(opts.session));
+  const attempt = findAttempt(state, opts.attempt);
+  if (!attempt || attempt.nodeId !== state.vmState.currentNodeId || attempt.sealed || state.finished || state.vmState.status === "paused") {
+    return { ok: false, errors: [`Attempt ${opts.attempt} is not active in session ${opts.session}`] };
+  }
+  const artifacts = opts.artifact.map((a) => path5.resolve(a));
+  const verificationCmds = opts.verify.map(parseVerifyFlag);
+  const wf = parseWorkflowText(state.flowText);
+  const node = wf.nodes.get(attempt.nodeId);
+  if (!node) return { ok: false, errors: [`Unknown node: ${attempt.nodeId}`] };
+  const required = node.requiredText;
+  const coverage = opts.coverage === void 0 ? void 0 : JSON.parse(opts.coverage);
+  let ctx;
+  if (opts.context) {
+    ctx = JSON.parse(opts.context);
+    if (!ctx || typeof ctx !== "object" || Array.isArray(ctx)) {
+      return { ok: false, errors: ["--context must be a JSON object"] };
+    }
+  }
+  const verificationResults = [
+    ...runVerification(verificationCmds),
+    ...opts.verdict === "pass" ? verifyRequiredText(required, artifacts) : [],
+    ...opts.verdict === "pass" ? declaredChecks(node) : []
+  ];
+  const errors = verificationResults.filter((r) => !r.passed).map((r) => `Verification failed: ${r.command.label} \u2014 ${r.failReason}`);
+  if (opts.verdict === "fail" && coverage !== void 0) errors.push(...coverageErrors(node, coverage, false));
+  if (!opts.summary.trim() || !opts.evidence.trim()) errors.push("Summary and evidence are required");
+  if (opts.verdict === "pass") {
+    errors.push(...coverageErrors(node, coverage));
+    const missing = missingContextKeys(node.outputs, ctx);
+    if (missing.length) errors.push(`Missing declared outputs for node ${node.id}: ${missing.join(", ")}`);
+    if (!artifacts.length || artifacts.some((a) => !fs7.existsSync(a))) errors.push("Existing artifacts are required");
+    if (!required?.length && !verificationCmds.length && !node.checks?.length) errors.push("At least one verification is required");
+  }
+  if (errors.length) return { ok: false, errors, verificationResults };
+  const updated = patchAttempt(state, opts.attempt, {
+    handoff: {
+      summary: opts.summary,
+      artifacts,
+      verification: verificationCmds,
+      ...ctx ? { context: ctx } : {}
+    },
+    acceptance: {
+      verdict: opts.verdict,
+      summary: opts.evidence,
+      evidence: opts.evidence,
+      ...coverage === void 0 ? {} : { coverage }
+    }
+  });
+  writeSession(updated);
+  return { ok: true, attemptId: opts.attempt, verificationResults, display: deriveFlowDisplay(wf, updated) };
+}
+function parseVerifyFlag(raw) {
+  const colonIdx = raw.indexOf(":");
+  if (colonIdx === -1) return { check: raw };
+  const check = raw.slice(0, colonIdx);
+  const rest = raw.slice(colonIdx + 1);
+  if (!rest.startsWith("[")) return { check, args: [rest] };
+  const match = rest.match(/^(\[(?:\s|,|"(?:\\.|[^"\\])*")*\])(?::(.*))?$/s);
+  if (!match) throw new Error("Invalid --verify syntax");
+  const args = JSON.parse(match[1]);
+  if (match[2] === void 0) return { check, args };
+  const { label: label2, expected_exit, expected_min, expected_pattern } = JSON.parse(match[2]);
+  if (label2 !== void 0 && typeof label2 !== "string" || expected_pattern !== void 0 && typeof expected_pattern !== "string" || expected_exit !== void 0 && !Number.isInteger(expected_exit) || expected_min !== void 0 && !Number.isFinite(expected_min)) {
+    throw new Error("Invalid --verify assertion options");
+  }
+  return { check, args, label: label2, expected_exit, expected_min, expected_pattern };
+}
+
+// src/commands/view.ts
+var fs8 = __toESM(require("fs"));
+var path6 = __toESM(require("path"));
+var os = __toESM(require("os"));
+var import_child_process2 = require("child_process");
+function runView(target, opts) {
+  try {
+    performView(target, opts);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (opts.json) console.error(JSON.stringify({ ok: false, error: message }));
+    else console.error("Error:", message);
+    process.exitCode = 1;
+  }
+}
+function performView(target, opts) {
+  const looksLikeSession = /^[0-9a-f]{16}$/.test(target) && !fs8.existsSync(target);
+  let html;
+  let reportPath;
+  let display;
+  if (looksLikeSession) {
+    const rendered = withSessionLock(target, () => {
+      const state = readSession(target);
+      const wf = parseWorkflowText(state.flowText);
+      const display2 = deriveFlowDisplay(wf, state);
+      const dest = path6.resolve(opts.out ?? autoPath(target));
+      writeReport(dest, renderSessionReport(state, wf, display2), [
+        state.stateFile,
+        ...state.execution.attempts.flatMap((a) => a.handoff?.artifacts ?? [])
+      ]);
+      if (!opts.json) {
+        console.log(`Session report: ${dest}`);
+        if (state.execution.pause) console.warn(`\u26A0 Session paused: ${state.execution.pause.reason}`);
+      }
+      return { dest, display: display2 };
+    });
+    reportPath = rendered.dest;
+    display = rendered.display;
+  } else {
+    const abs = path6.resolve(target);
+    if (!fs8.existsSync(abs)) {
+      console.error(`File not found: ${abs}`);
+      process.exit(1);
+    }
+    const text = fs8.readFileSync(abs, "utf-8");
+    const wf = parseWorkflowText(text);
+    display = deriveFlowDisplay(wf);
+    html = renderStaticPreview(wf, display);
+    const dest = opts.out ?? autoPath(path6.basename(target, ".md") + "-preview");
+    reportPath = path6.resolve(dest);
+    writeReport(reportPath, html, [abs]);
+    if (!opts.json) console.log(`Flow preview: ${reportPath}`);
+  }
+  if (opts.open) openBrowser(reportPath);
+  if (opts.json) {
+    console.log(JSON.stringify({ ok: true, reportPath, display }, null, 2));
+  } else {
+    console.log(display.markdown);
+  }
+}
+function autoPath(base) {
+  const dir = path6.join(os.tmpdir(), "dynamic-workflow-reports");
+  if (!fs8.existsSync(dir)) fs8.mkdirSync(dir, { recursive: true });
+  return path6.join(dir, `${base}.html`);
+}
+function openBrowser(filePath) {
+  const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer.exe" : "xdg-open";
+  (0, import_child_process2.spawnSync)(command, [filePath], { stdio: "ignore", timeout: 5e3 });
+}
+function canonicalPath(value) {
+  const absolute = path6.resolve(value);
+  try {
+    return fs8.realpathSync(absolute);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    const parent = path6.dirname(absolute);
+    return parent === absolute ? absolute : path6.join(canonicalPath(parent), path6.basename(absolute));
+  }
+}
+function writeReport(dest, html, protectedFiles) {
+  const resolved = canonicalPath(dest);
+  const stateDir = canonicalPath(sessionsDir());
+  const relative2 = path6.relative(stateDir, resolved);
+  if (relative2 === "" || !relative2.startsWith(".." + path6.sep) && relative2 !== ".." && !path6.isAbsolute(relative2)) {
+    throw new Error("Report destination must be outside the session state directory");
+  }
+  const destStat = fs8.existsSync(dest) ? fs8.statSync(dest) : void 0;
+  for (const file of protectedFiles) {
+    let sameInode = false;
+    if (destStat && fs8.existsSync(file)) {
+      const stat = fs8.statSync(file);
+      sameInode = destStat.dev === stat.dev && destStat.ino === stat.ino;
+    }
+    if (resolved === canonicalPath(file) || sameInode) throw new Error(`Report destination would overwrite a protected workflow, state or artifact: ${file}`);
+  }
+  const tmpDir = fs8.mkdtempSync(path6.join(path6.dirname(dest), ".dw-report-"));
+  try {
+    const tmp = path6.join(tmpDir, "report.html");
+    fs8.writeFileSync(tmp, html, "utf8");
+    fs8.renameSync(tmp, dest);
+  } finally {
+    fs8.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+function renderStaticPreview(wf, display) {
+  const title = wf.title ?? "Workflow Preview";
+  return page(title, `
+    <h1>${esc(title)}</h1>
+    <div class="mermaid">${esc(display.mermaid)}</div>
+    <p>${esc(display.legend)}</p>
+    ${renderNodesTable(wf)}
+  `);
+}
+function renderSessionReport(state, wf, display) {
+  const title = wf.title ?? `Session ${state.sessionId}`;
+  return page(title, `
+    <h1>${esc(title)}</h1>
+    <div class="meta">
+      ${statusBadge(state)}
+      <span class="meta-item">Session: <code>${state.sessionId}</code></span>
+      <span class="meta-item">Rev: ${state.revision}</span>
+      <span class="meta-item">Created: ${state.createdAt}</span>
+      <span class="meta-item">Updated: ${state.updatedAt}</span>
+    </div>
+
+    <details open>
+      <summary>Flow diagram</summary>
+      <p>${esc(display.markdown.split("\n")[0])}</p>
+      <div class="mermaid">${esc(display.mermaid)}</div>
+      <p>${esc(display.legend)}</p>
+    </details>
+
+    ${state.execution.pause ? renderPause(state) : ""}
+    ${renderPlan(state, wf)}
+    ${renderTimeline(state, wf)}
+    ${renderDecisions(state)}
+    ${renderFailures(state)}
+    ${renderNodesTable(wf)}
+  `);
+}
+function statusBadge(state) {
+  const s = state.vmState.status;
+  const cls = s === "finished" ? "badge-green" : s === "paused" ? "badge-yellow" : "badge-blue";
+  return `<span class="badge ${cls}">${s}</span>`;
+}
+function renderPause(state) {
+  const p = state.execution.pause;
+  return `<div class="card pause-card">
+    <h3>\u26A0 Session Paused</h3>
+    <p><strong>Node:</strong> <code>${esc(p.nodeId)}</code></p>
+    <p><strong>Reason:</strong> ${esc(p.reason)}</p>
+    <p><strong>Failures:</strong> ${p.failureCount}</p>
+    <p><strong>At:</strong> ${p.at}</p>
+    <p>${p.kind === "budget" ? "Increase limits with --budget and --reason after user authorization, or use --choice stop." : `After the user chooses, use run --session ${state.sessionId} --choice retry --reason &quot;user instruction&quot;, or --choice stop.`}</p>
+  </div>`;
+}
+function renderPlan(state, wf) {
+  const rows = derivePlan(wf, state).map((item) => `<tr><td>${esc(item.label)} (<code>${esc(item.id)}</code>)</td><td>${item.status}</td><td>${item.visits}</td></tr>`).join("");
+  return `<div class="section"><h2>Execution Plan</h2><table><thead><tr><th>Node</th><th>Status</th><th>Visits</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function renderTimeline(state, wf) {
+  if (state.execution.attempts.length === 0) return "";
+  const rows = state.execution.attempts.map((a, i) => renderAttempt(a, i + 1, wf));
+  return `<div class="section">
+    <h2>Execution History (${state.execution.attempts.length} attempts)</h2>
+    ${rows.join("\n")}
+  </div>`;
+}
+function renderAttempt(a, num, wf) {
+  const node = wf.nodes.get(a.nodeId);
+  const nodeLabel = node ? `${esc(node.label)} (${esc(a.nodeId)})` : esc(a.nodeId);
+  const verdict = a.acceptance?.verdict;
+  const verdictBadge = verdict && a.sealed ? `<span class="badge ${verdict === "pass" ? "badge-green" : "badge-red"}">${verdict}</span>` : `<span class="badge badge-blue">${verdict ? `draft ${verdict}` : a.status}</span>`;
+  const slotBadge = a.parallelSlot !== void 0 ? `<span class="badge badge-gray">slot ${a.parallelSlot}</span>` : "";
+  const thinkingBadge = node?.thinking ? `<span class="badge badge-thinking-${node.thinking}">thinking:${node.thinking}</span>` : "";
+  const verRows = (a.verificationResults ?? []).map(
+    (r) => `<tr class="${r.passed ? "" : "vr-fail"}">
+      <td>${esc(r.command.label ?? r.command.check)}</td>
+      <td><code>${esc([r.command.check, ...r.command.args ?? []].join(" ").slice(0, 80))}</code></td>
+      <td>${r.passed ? "\u2713" : "\u2717 " + esc(r.failReason ?? "")}</td>
+      <td><code>${esc(r.stdout.slice(0, 60))}</code></td>
+    </tr>`
+  ).join("");
+  const artList = (a.handoff?.artifacts ?? []).map((p) => {
+    const hash = a.artifactHashes?.[p] ? ` <small>[sha256:${a.artifactHashes[p]}]</small>` : "";
+    return `<li><code>${esc(p)}</code>${hash}</li>`;
+  }).join("");
+  return `<div class="card">
+    <div class="attempt-header">
+      <strong>#${num}</strong>
+      <span>${nodeLabel}</span>
+      ${verdictBadge}
+      ${slotBadge}
+      ${thinkingBadge}
+      ${a.sealed ? '<span class="badge badge-gray">sealed</span>' : ""}
+      <code class="attempt-id">${a.id}</code>
+    </div>
+    ${a.handoff ? `
+      <details>
+        <summary>Handoff: ${esc(a.handoff.summary.slice(0, 80))}${a.handoff.summary.length > 80 ? "\u2026" : ""}</summary>
+        <p><strong>Summary:</strong> ${esc(a.handoff.summary)}</p>
+        ${artList ? `<ul>${artList}</ul>` : ""}
+        ${verRows ? `
+        <table>
+          <thead><tr><th>Label</th><th>Command</th><th>Result</th><th>Output</th></tr></thead>
+          <tbody>${verRows}</tbody>
+        </table>` : ""}
+      </details>` : '<p class="muted">No handoff yet</p>'}
+    ${a.acceptance ? `
+      <div class="acceptance ${verdict === "pass" ? "pass" : "fail"}">
+        <strong>Acceptance (${a.sealed ? verdict : `draft ${verdict}`}):</strong> ${esc(a.acceptance.summary)}<br>
+        <em>Evidence:</em> ${esc(a.acceptance.evidence)}
+        ${a.acceptance.coverage?.length ? `<ul>${a.acceptance.coverage.map((item) => `<li><strong>${esc(item.id)}:</strong> ${esc(item.evidence)}</li>`).join("")}</ul>` : ""}
+      </div>` : ""}
+  </div>`;
+}
+function renderDecisions(state) {
+  if (state.execution.decisions.length === 0) return "";
+  const rows = state.execution.decisions.map(
+    (d) => `<tr>
+      <td><code>${esc(d.nodeId)}</code></td>
+      <td><strong>${esc(d.branch)}</strong></td>
+      <td>${d.reason ? esc(d.reason) : "\u2014"}</td>
+      <td>${d.at}</td>
+    </tr>`
+  ).join("");
+  return `<div class="section">
+    <h2>Decisions</h2>
+    <table><thead><tr><th>Node</th><th>Branch</th><th>Reason</th><th>At</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+  </div>`;
+}
+function renderFailures(state) {
+  if (state.execution.failures.length === 0) return "";
+  const rows = state.execution.failures.map(
+    (f) => `<tr>
+      <td><code>${esc(f.nodeId)}</code></td>
+      <td><code>${esc(f.attemptId)}</code></td>
+      <td>${esc(f.reason)}</td>
+      <td>${f.at}</td>
+    </tr>`
+  ).join("");
+  return `<div class="section">
+    <h2>Failures (${state.execution.failures.length})</h2>
+    <table><thead><tr><th>Node</th><th>Attempt</th><th>Reason</th><th>At</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+  </div>`;
+}
+function renderNodesTable(wf) {
+  const rows = [...wf.nodes.values()].map(
+    (n) => `<tr>
+      <td><code>${esc(n.id)}</code></td>
+      <td>${esc(n.label)}</td>
+      <td><span class="badge badge-type-${n.type}">${n.type}</span></td>
+      <td>${wf.nodePrompts.has(n.id) ? "\u2713" : "\u2014"}</td>
+    </tr>`
+  ).join("");
+  return `<div class="section">
+    <h2>Nodes</h2>
+    <table><thead><tr><th>ID</th><th>Label</th><th>Type</th><th>Prompt</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+  </div>`;
+}
+function page(title, body) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,sans-serif;max-width:1100px;margin:0 auto;padding:1.5rem 2rem;color:#1a1a1a;background:#fafafa}
+  h1{font-size:1.6rem;border-bottom:2px solid #e2e8f0;padding-bottom:.5rem}
+  h2{font-size:1.1rem;color:#2d3748;margin-top:1.5rem}
+  code{background:#edf2f7;padding:.1em .35em;border-radius:3px;font-size:.9em}
+  table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.5rem 0}
+  th{background:#edf2f7;text-align:left;padding:.4rem .6rem;font-weight:600}
+  td{padding:.35rem .6rem;border-bottom:1px solid #e2e8f0;vertical-align:top}
+  details{margin:.5rem 0}
+  summary{cursor:pointer;font-weight:500;padding:.3rem 0}
+  .meta{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 1rem;align-items:center}
+  .meta-item{font-size:.85rem;color:#666}
+  .badge{padding:.15em .55em;border-radius:4px;font-size:.78rem;font-weight:600}
+  .badge-blue{background:#bee3f8;color:#1a365d}
+  .badge-green{background:#c6f6d5;color:#1a4731}
+  .badge-yellow{background:#fefcbf;color:#744210}
+  .badge-red{background:#fed7d7;color:#742a2a}
+  .badge-gray{background:#e2e8f0;color:#4a5568}
+  .badge-type-start{background:#bee3f8;color:#1a365d}
+  .badge-type-exec{background:#e9d8fd;color:#44337a}
+  .badge-type-judge{background:#fef3c7;color:#78350f}
+  .badge-type-human{background:#d1fae5;color:#064e3b}
+  .badge-type-end{background:#e2e8f0;color:#1a202c}
+  .badge-type-exec-parallel{background:#fbb6ce;color:#702459}
+  .badge-thinking-low{background:#e6fffa;color:#234e52}
+  .badge-thinking-medium{background:#bee3f8;color:#1a365d}
+  .badge-thinking-high{background:#e9d8fd;color:#44337a}
+  .vr-fail{background:#fff5f5}
+  .card{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;margin:.6rem 0}
+  .pause-card{border-color:#f6ad55;background:#fffaf0}
+  .attempt-header{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin-bottom:.5rem}
+  .attempt-id{font-size:.78rem;color:#718096;margin-left:auto}
+  .acceptance{margin-top:.5rem;padding:.5rem .75rem;border-radius:5px;font-size:.9rem}
+  .acceptance.pass{background:#f0fff4;border-left:3px solid #38a169}
+  .acceptance.fail{background:#fff5f5;border-left:3px solid #e53e3e}
+  .muted{color:#a0aec0;font-style:italic}
+  .section{margin-top:1.5rem}
+  .mermaid{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;overflow:auto}
+</style>
+</head>
+<body>
+${body}
+<script>mermaid.initialize({startOnLoad:true,theme:'neutral',flowchart:{curve:'basis'}});</script>
+</body>
+</html>`;
+}
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 // src/commands/status.ts
+var fs9 = __toESM(require("fs"));
 async function runStatus(target, opts) {
   try {
     let display;

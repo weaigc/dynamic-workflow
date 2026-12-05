@@ -58,6 +58,8 @@ try {
 
 
   let r = call(['run', file]);
+  assert.match(fs.readFileSync(r.imagePath, 'utf8'), /Work · 🔄/);
+  assert.ok(r.output.attemptId);
   assert.equal(status(r.display, 'START'), 'done');
   assert.equal(status(r.display, 'WORK'), 'doing');
   assert.equal(status(r.display, 'DONE'), 'todo');
