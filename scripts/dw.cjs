@@ -3028,7 +3028,7 @@ var require_package = __commonJS({
   "package.json"(exports2, module2) {
     module2.exports = {
       name: "@byted/dynamic-workflow",
-      version: "2.6.0",
+      version: "3.0.0",
       description: "Dynamic workflow engine driven by typed Mermaid flowcharts",
       main: "dist/index.js",
       types: "dist/index.d.ts",
@@ -3137,6 +3137,16 @@ done condition in Task scope. For a mixed task, compose only the necessary stage
 | Feature | Define the user's scenario, implement, exercise the normal entry point | Capture what a user can observe for the requested scenario and any relevant failure case. |
 | Refactoring | Identify the behavior to preserve, change structure, compare | Exercise the same representative inputs before and after; record outputs and relevant side effects. |
 | Performance | Establish a baseline, identify a bottleneck, change, remeasure | Record workload, environment, metric and units. Compare repeated measurements under equivalent conditions and check correctness. |
+
+For a bug-fix flow, have the reproduction node publish an evidence key such as
+reproPath. On the repair node declare both reproductionInput: reproPath and
+inputs: [reproPath]. For repeatable failures, the optional premise: metadata
+records the assumption to revisit at the second failure.
+
+Phrase each criterion so that breaking the visible behavior fails it and an
+internal rewrite preserving behavior still passes. For example, retry a failed
+parallel subtask through the CLI and check which subtask was dispatched again
+and which accepted results were retained.
 
 Translate the selected evidence into named Acceptance items on the nodes that
 produce it. Use Checks for properties the engine can actually verify. A saved
@@ -3533,23 +3543,31 @@ function parseNodeFrontMatter(body) {
   if (!m) return { meta: {}, rest: body };
   const raw = m[1];
   const meta = {};
-  const knownKeys = /* @__PURE__ */ new Set(["thinking", "inputs", "outputs", "parallel", "requiredText", "slotResults"]);
+  const knownKeys = /* @__PURE__ */ new Set(["thinking", "inputs", "outputs", "parallel", "requiredText", "slotResults", "premise", "reproductionInput"]);
   const seen = /* @__PURE__ */ new Set();
   for (const line of raw.split("\n").map((s) => s.trim()).filter(Boolean)) {
     const match = line.match(/^(\w+):\s*(.*)$/);
     if (!match || !knownKeys.has(match[1]) || seen.has(match[1])) throw new Error(`Unknown, duplicate or invalid node metadata: ${line}`);
     seen.add(match[1]);
+    if (match[1] === "premise") {
+      if (!match[2].trim()) throw new Error("premise must describe an assumption");
+      meta.premise = match[2].trim();
+    }
+    if (match[1] === "reproductionInput") {
+      if (!/^\w+$/.test(match[2])) throw new Error("reproductionInput must name a context key");
+      meta.reproductionInput = match[2];
+    }
     if (match[1] === "thinking" && !/^(low|medium|high)$/i.test(match[2])) throw new Error("Invalid thinking value");
     if (["inputs", "outputs"].includes(match[1]) && !/^\[[^\]]*\]$/.test(match[2])) throw new Error(`Invalid ${match[1]} list`);
     if (match[1] === "parallel" && (!/^\d+$/.test(match[2]) || !Number.isSafeInteger(Number(match[2])) || Number(match[2]) < 1)) throw new Error("parallel must be a positive safe integer");
   }
-  const thinking = raw.match(/thinking:\s*(low|medium|high)/i);
+  const thinking = raw.match(/^\s*thinking:\s*(low|medium|high)/im);
   if (thinking) meta.thinking = thinking[1].toLowerCase();
-  const inputs = raw.match(/inputs:\s*\[([^\]]*)\]/);
+  const inputs = raw.match(/^\s*inputs:\s*\[([^\]]*)\]/m);
   if (inputs) meta.inputs = inputs[1].split(",").map((s) => s.trim()).filter(Boolean);
-  const outputs = raw.match(/outputs:\s*\[([^\]]*)\]/);
+  const outputs = raw.match(/^\s*outputs:\s*\[([^\]]*)\]/m);
   if (outputs) meta.outputs = outputs[1].split(",").map((s) => s.trim()).filter(Boolean);
-  const parallel = raw.match(/parallel:\s*(\d+)/);
+  const parallel = raw.match(/^\s*parallel:\s*(\d+)/m);
   if (parallel) meta.parallel = parseInt(parallel[1], 10);
   const requiredText = raw.match(/^\s*requiredText:[ \t]*(.*)$/m);
   if (requiredText) {
@@ -3596,6 +3614,10 @@ function parseWorkflowText(fullText) {
     if (Object.keys(meta).length > 0) {
       nodeMeta.set(heading, meta);
       const node2 = nodes.get(heading);
+      if (meta.premise) node2.premise = meta.premise;
+      if (meta.reproductionInput && (!["exec", "exec-parallel"].includes(node2.type) || !meta.inputs?.includes(meta.reproductionInput))) {
+        throw new Error(`Node ${heading}: reproductionInput must be declared in the repair execution node's inputs`);
+      }
       if (meta.thinking) node2.thinking = meta.thinking;
       if (meta.inputs) node2.inputs = meta.inputs;
       if (meta.outputs) node2.outputs = meta.outputs;
@@ -4548,7 +4570,11 @@ function buildPauseConfirmation(state, node) {
     pauseReason: state.execution.pause?.reason,
     pauseKind: state.execution.pause?.kind,
     pendingBranch: state.execution.pause?.pendingBranch,
-    failures
+    failures,
+    ...state.execution.pause?.kind === "budget" ? {} : {
+      premise: node.premise ?? null,
+      diagnosticPrompt: "Identify the assumption shared by both attempts, an observation that could disprove it, and what you actually observed. Include the finding in the retry or stop reason."
+    }
   };
 }
 function canReach(wf, from, target) {
@@ -7744,18 +7770,26 @@ async function writeFlowImage(workflow, display) {
   return imagePath;
 }
 var graphemes = new Intl.Segmenter(void 0, { granularity: "grapheme" });
+function estimatedAdvance(segment) {
+  if (/^[ ilI.,:;'!|]$/.test(segment)) return 4;
+  if (/^[frt()]$/.test(segment)) return 6;
+  if (/^[MW@%wm]$/.test(segment)) return 13;
+  if (/^[A-Z]$/.test(segment)) return 10;
+  if (/^[\x21-\x7e·]$/.test(segment)) return 8;
+  return 17;
+}
 function graphLabel(text) {
   const rows = [];
   let line = "";
   let width = 0;
   function flush() {
     const escaped = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\\/g, "&#92;");
-    rows.push(`<TR><TD ALIGN="LEFT" WIDTH="${width + 4}" HEIGHT="21">${escaped}</TD></TR>`);
+    rows.push(`<TR><TD ALIGN="LEFT" WIDTH="${width + 8}" HEIGHT="21">${escaped}</TD></TR>`);
     line = "";
     width = 0;
   }
   for (const { segment } of graphemes.segment(text.replace(/[\r\n\t]/g, " "))) {
-    const advance = segment === " " ? 5 : /^[\x21-\x7e]$/.test(segment) ? 12 : 17;
+    const advance = estimatedAdvance(segment);
     if (width + advance > 250 && line) flush();
     line += segment;
     width += advance;
@@ -7859,8 +7893,8 @@ function printHuman2(r) {
   if (r.plan) console.log(`Plan: ${r.plan.map((item) => `${item.id}=${item.status}`).join(", ")}`);
   if (r.output.type === "exec" || r.output.type === "exec-parallel") {
     if (r.output.attemptId) console.log(`Attempt: ${r.output.attemptId}`);
-    if (r.output.parallelAttemptIds?.length) {
-      console.log(`Parallel attempts: ${r.output.parallelAttemptIds.join(", ")}`);
+    for (const task of r.output.parallelSlots ?? []) {
+      console.log(`\u5E76\u884C\u5B50\u4EFB\u52A1 ${task.slot + 1} \xB7 Attempt: ${task.attemptId}`);
     }
     if (r.output.thinking) console.log(`Thinking: ${r.output.thinking}`);
     if (r.output.missingInputs?.length) {
@@ -8171,7 +8205,7 @@ function renderAttempt(a, num, wf) {
   const nodeLabel = node ? `${esc(node.label)} (${esc(a.nodeId)})` : esc(a.nodeId);
   const verdict = a.acceptance?.verdict;
   const verdictBadge = verdict && a.sealed ? `<span class="badge ${verdict === "pass" ? "badge-green" : "badge-red"}">${verdict}</span>` : `<span class="badge badge-blue">${verdict ? `draft ${verdict}` : a.status}</span>`;
-  const slotBadge = a.parallelSlot !== void 0 ? `<span class="badge badge-gray">slot ${a.parallelSlot}</span>` : "";
+  const slotBadge = a.parallelSlot !== void 0 ? `<span class="badge badge-gray">\u5E76\u884C\u5B50\u4EFB\u52A1 ${a.parallelSlot + 1}</span>` : "";
   const thinkingBadge = node?.thinking ? `<span class="badge badge-thinking-${node.thinking}">thinking:${node.thinking}</span>` : "";
   const verRows = (a.verificationResults ?? []).map(
     (r) => `<tr class="${r.passed ? "" : "vr-fail"}">

@@ -71,6 +71,7 @@ try {
 
   const initialPause = start(file('initial-budget', '## Budget\nmax_total_visits: 1\nmax_node_visits: 10\n\n## WORK\nWork.\n'));
   assert.equal(initialPause.output.type, 'paused');
+  assert.equal(initialPause.output.confirmation.diagnosticPrompt, undefined);
   assert.equal(state(initialPause).execution.attempts.length, 0);
   const resumed = advance(initialPause, '--budget', '{"max_total_visits":3,"max_node_visits":10}', '--reason', 'Continue with higher limit');
   assert.equal(state(resumed).execution.attempts.length, 1);
@@ -79,7 +80,7 @@ try {
   checks.push('budget pause before dispatch opens no attempt; budget pause can be explicitly stopped');
 
   const gateGraph = 'START["Start"]:::start\nWORK["Work"]:::exec\nCHECK{"Accept?"}:::judge\nFIX["Fix"]:::exec\nDONE["End"]:::end\nSTART --> WORK\nWORK --> CHECK\nCHECK -- again --> FIX\nCHECK -- done --> DONE\nFIX --> CHECK';
-  const gateSections = '## WORK\nWork.\n\n## CHECK\nReview.\n\n### again\nUnmet criteria.\n\n### done\nMeets requirements.\n\n## FIX\nRepair.\n';
+  const gateSections = '## WORK\nWork.\n\n## CHECK\n<!-- premise: The existing evidence covers the user path -->\nReview.\n\n### again\nUnmet criteria.\n\n### done\nMeets requirements.\n\n## FIX\nRepair.\n';
   const gateFile = file('gate', gateSections, gateGraph);
   result = start(gateFile); invoke(submitArgs(result)); result = advance(result);
   const visitsBeforePolling = state(result).vmState.visitCounts;
@@ -94,6 +95,8 @@ try {
   result = advance(result, '--choice', 'again', '--reason', 'Still missing');
   assert.deepEqual(result.output.choices, ['retry', 'stop']);
   assert.equal(state(result).execution.pause.kind, 'gate');
+  assert.equal(result.output.confirmation.premise, 'The existing evidence covers the user path');
+  assert.match(result.output.confirmation.diagnosticPrompt, /disprove/);
   assert.equal(state(result).vmState.currentNodeId, 'CHECK');
   assert.equal(state(result).vmState.gateRetryCounts.CHECK, 2);
   assert.equal(state(result).execution.attempts.length, attemptsBeforePause);
@@ -105,6 +108,9 @@ try {
   assert.equal(state(result).execution.attempts.length, attemptsBeforePause + 1);
   invoke(submitArgs(result)); result = advance(result);
   result = advance(result, '--choice', 'done', '--reason', 'Repair verified');
+  const decisionReport = invoke(['view', result.sessionId, '--out', path.join(temp, 'decisions.html')]);
+  const decisionHtml = fs.readFileSync(decisionReport.reportPath, 'utf8');
+  assert.ok(decisionHtml.includes('<th>Reason</th>') && decisionHtml.includes('<td>Repair verified</td>'));
   assert.equal(state(result).vmState.gateRetryCounts.CHECK, 0);
   checks.push('judge retry edges detected without label conventions; second retry persists pause before dispatch');
   checks.push('polling a gate changes no visit counts; budget changes cannot clear failure/gate pauses');
@@ -170,7 +176,13 @@ try {
   assert.equal(advance(result).plan.find(item => item.id === 'WORK').status, 'done');
   checks.push('every parallel slot must supply acceptance coverage; plan derives parallel completion from sealed attempts');
 
+  const reproSections = gateSections.replace('## WORK', '## WORK\n<!-- outputs: [reproPath] -->')
+    .replace('## FIX', '## FIX\n<!-- reproductionInput: reproPath\ninputs: [reproPath] -->');
+  assert.equal(invoke(['doctor', file('repro-valid', reproSections, gateGraph)]).valid, true);
+
   const invalidCases = [
+    ['repair-no-input', '## WORK\n<!-- reproductionInput: reproPath -->\nFix.', /reproductionInput/],
+    ['repair-before-reproduction', '## WORK\n<!-- reproductionInput: reproPath\ninputs: [reproPath] -->\nFix.', /reproPath/],
     ['steps', '## WORK\nWork.\n\n### Steps\n- Unsupported\n', /Steps.*unsupported/],
     ['shell-check', '## WORK\nWork.\n\n### Checks\n- Build :: run: npm run build\n', /shell run\/test syntax is unsupported/],
     ['inline-test', '## WORK\nWork.\n\n### Acceptance\n- Works :: test: npm test\n', /unsupported/],

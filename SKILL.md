@@ -1,17 +1,13 @@
 ---
-name: dynamic-workflow
-description: >
-  Author, validate, execute, and inspect Dynamic Workflow Markdown definitions
-  using a bundled Node.js engine. Use when the user requests typed Mermaid
-  workflows, staged execution with acceptance gates, or execution of an existing
-  Dynamic Workflow definition.
+name: vw
+description: Plan and run staged tasks with explicit acceptance checks and evidence for each handoff. Use for verifiable multi-step execution, recovery after failed checks, or running an existing Dynamic Workflow Markdown definition.
 ---
 
-# Dynamic Workflow
+# Verified Workflow
 
-A workflow engine driven by **typed Mermaid flowcharts** in a single `.md` file.
-Write the graph once; the CLI orchestrates execution, tracks state with verified
-evidence, and generates HTML reports.
+Use a typed Mermaid flowchart to define the steps, the evidence each step must
+produce, and the checks required to advance. The bundled Dynamic Workflow CLI
+tracks execution and renders the current plan as SVG.
 
 ## Choose a task route
 
@@ -91,6 +87,14 @@ Automatically start work within the user-authorized scope. Authoring-only
 requests end with the validated definition and generated preview. Respect any
 required approval or explicit instruction to wait.
 
+For bug-fix workflows, declare the reproduction artifact key as an output of
+the reproduction step. In the repair node's metadata, set `reproductionInput:
+reproPath` and include that key in `inputs: [reproPath]`. The existing path
+validation requires the key on every incoming path. An optional `premise:`
+line records a shared assumption. On repeated failures, inspect the returned
+confirmation, test the assumption, and include the observation in the decision
+reason. Budget pauses concern visit limits.
+
 ### Adjust the plan when the task diverges
 
 If new instructions or findings change the remaining steps, dependencies, or
@@ -156,7 +160,7 @@ node "$DW_CLI" <command>
 |-------------|------|----------|
 | `START["Start"]:::start` | `start` | Auto-advances |
 | `READ["Read files"]:::exec` | `exec` | Pauses; outputs prompt; needs handoff + acceptance |
-| `WORK["Parallel checks"]:::exec-parallel` | `exec-parallel` | Returns N slot assignments for the host to dispatch; retries failed slots |
+| `WORK["Parallel checks"]:::exec-parallel` | `exec-parallel` | Returns N parallel subtasks for the host to dispatch; retries failed subtasks |
 | `CHECK{"Quality ok?"}:::judge` | `judge` | Sub-agent adjudicates; apply exact branch + reason |
 | `INPUT["Choose approach"]:::human` | `human` | Pauses for user input, unless the user has delegated this routine choice |
 | `DONE["End"]:::end` | `end` | Terminates the session |
@@ -231,9 +235,9 @@ requiredText: ["## Evidence"]
 
 - **`thinking`**: hints the dispatching agent to set reasoning effort accordingly
 - **`inputs`**: keys this node reads from accumulated context. `doctor` checks all incoming paths; runtime refuses dispatch or a gate choice when required keys are absent, without persisting a partial transition.
-- **`outputs`**: keys every passing handoff must supply in `--context`, including each parallel slot. Checked at submission and advancement; rejected submissions can be corrected on the same attempt. Accepted values merge into session context. Contracts check own-key presence, without imposing value types; an explicit JSON `null` counts as present.
-- **`parallel`** sets the number of slots for `exec-parallel` (default 2).
-- **`slotResults`** publishes an ordered array of `{slot, artifacts, context}` under the given key after all slots pass. The engine generates it; workers supply only their declared `outputs`. Downstream nodes can declare that key in `inputs` and use `{{results}}` to insert the JSON array into their prompt.
+- **`outputs`**: keys every passing handoff must supply in `--context`, including each parallel subtask. Checked at submission and advancement; rejected submissions can be corrected on the same attempt. Accepted values merge into session context. Contracts check own-key presence, without imposing value types; an explicit JSON `null` counts as present.
+- **`parallel`** sets the number of subtasks for `exec-parallel` (default 2).
+- **`slotResults`** publishes an ordered array of `{slot, artifacts, context}` under the given key after all subtasks pass. The engine generates it; workers supply only their declared `outputs`. Downstream nodes can declare that key in `inputs` and use `{{results}}` to insert the JSON array into their prompt.
 - **`requiredText`** declares case-sensitive literals that must appear across the submitted text artifacts. The engine runs these checks at submission and again before advancing. Use them for observable requirements such as a section heading. Use a judge to determine whether the evidence supports the conclusion.
 
 ### Acceptance coverage and declared checks
@@ -252,7 +256,7 @@ Produce the authorized result and run its behavioral tests.
 - [log] Test log exists :: verify: {"check":"test","args":["-f","/absolute/test.log"]}
 ````
 
-Supply coverage through `submit --coverage '[{"id":"behavior","evidence":"..."},{"id":"regression","evidence":"..."}]'`. Missing, duplicate, unknown or empty evidence blocks a pass; each parallel slot supplies its own coverage. Without explicit `[id]`, IDs are `a1`, `a2`, etc. for acceptance and `c1`, `c2`, etc. for checks. `run` returns the resolved IDs in `output.acceptanceItems` and `output.checks`, and includes acceptance IDs in the worker prompt. A fail submission can omit coverage. Coverage is a completeness check; independently inspect whether each reference establishes the actual requested behavior.
+Supply coverage through `submit --coverage '[{"id":"behavior","evidence":"..."},{"id":"regression","evidence":"..."}]'`. Missing, duplicate, unknown or empty evidence blocks a pass; each parallel subtask supplies its own coverage. Without explicit `[id]`, IDs are `a1`, `a2`, etc. for acceptance and `c1`, `c2`, etc. for checks. `run` returns the resolved IDs in `output.acceptanceItems` and `output.checks`, and includes acceptance IDs in the worker prompt. A fail submission can omit coverage. Coverage is a completeness check; independently inspect whether each reference establishes the actual requested behavior.
 
 The engine executes every declared check at submission and again before advancement, including revalidation of retained parallel successes. Results are sealed with `executedBy: "runtime"`; worker claims cannot replace them. The same command allowlist, argv handling and 10-second timeout as `--verify` apply. Supported JSON keys are `check`, `args`, `label`, `expected_exit`, `expected_min`, `expected_pattern`. Commands run in the CLI working directory; use absolute artifact paths. `--verify` is optional when the workflow supplies checks or `requiredText`. Run project test suites in the authorized worker environment and submit their logs and behavioral evidence.
 
@@ -347,29 +351,29 @@ flowchart TD
 <!-- parallel: 3
 outputs: [checkResult]
 -->
-Prompt text — dispatched to all 3 slots simultaneously.
+Prompt text — dispatched to all 3 subtasks simultaneously.
 ```
 
-`run` returns `parallelSlots` with stable zero-based slot numbers and attempt IDs for pending work. `parallelAttemptIds` is also available. Use the explicit slot number when dispatching a retry. Dispatch only where the host and user authorize it. Submit each slot independently:
+`run` returns `parallelSlots` with stable zero-based subtask indexes (JSON field `slot`; display numbers start at 1) and attempt IDs for pending work. `parallelAttemptIds` is also available. Use the explicit subtask index when dispatching a retry. Dispatch only where the host and user authorize it. Submit each subtask independently:
 
 ```bash
-# slot 0
+# Parallel subtask 1
 node "$DW_CLI" submit --session <id> --attempt <id0> ...
-# slot 1
+# Parallel subtask 2
 node "$DW_CLI" submit --session <id> --attempt <id1> ...
-# slot 2
+# Parallel subtask 3
 node "$DW_CLI" submit --session <id> --attempt <id2> ...
-# advance once all slots are submitted
+# advance once all subtasks are submitted
 node "$DW_CLI" run --session <id> --json
 ```
 
-All slots must pass before the engine advances. Successful slots carry over when a failed slot receives a fresh attempt. Before reusing retained successes, the engine compares artifacts against their sealed hashes and reruns evidence and output checks. Missing, unreadable, modified, or otherwise invalid results require a fresh attempt for that slot; unaffected slots remain retained and sealed history is preserved. Invalidation follows the same retry/pause rules as a failed parallel round. Legacy `outputs` retain their flat merge behavior. Use `slotResults` to preserve each slot’s values when keys repeat.
+All subtasks must pass before the engine advances. Successful subtasks carry over when a failed subtask receives a fresh attempt. Before reusing retained successes, the engine compares artifacts against their sealed hashes and reruns evidence and output checks. Missing, unreadable, modified, or otherwise invalid results require a fresh attempt for that subtask; unaffected subtasks remain retained and sealed history is preserved. Invalidation follows the same retry/pause rules as a failed parallel round. Legacy `outputs` retain their flat merge behavior. Use `slotResults` to preserve each subtask’s values when keys repeat.
 
 ## Failure and pause
 
 CLI commands that update a session are serialized. If a process is forcibly killed while holding the lock, verify that no command is still using the session before removing the empty `<session-id>.lock` directory reported by the CLI. Session files are written atomically.
 
-After **2 consecutive failed rounds** at the same node (`verdict: fail`, or parallel slots failing validation/revalidation), the engine persists a pause
+After **2 consecutive failed rounds** at the same node (`verdict: fail`, or parallel subtasks failing validation/revalidation), the engine persists a pause
 and returns `retry` and `stop`. Without a standing autonomous-completion
 instruction or an explicit delegated retry decision, ask the actual user which
 action to take. With that instruction, diagnose the failure and choose `retry`

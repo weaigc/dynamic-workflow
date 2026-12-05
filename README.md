@@ -1,4 +1,4 @@
-# Dynamic Workflow Skill
+# Verified Workflow
 
 将带类型的 Mermaid 流程图作为 agent 工作流：支持串行、并行、验收分支、失败暂停和 HTML 报告。
 
@@ -9,13 +9,13 @@
 通过 skills.sh 的官方 CLI 安装（按提示选择目标 agent）：
 
 ```bash
-npx skills add weaigc/dynamic-workflow --skill dynamic-workflow
+npx skills add weaigc/dynamic-workflow --skill vw
 ```
 
-安装器的 Node.js 版本要求以 skills CLI 为准；skill 引擎本身支持 Node.js 18+。也可以将本仓库完整放入你的 agent 支持的 skills 目录，保持目录名为 `dynamic-workflow`：
+安装器的 Node.js 版本要求以 skills CLI 为准；skill 引擎本身支持 Node.js 18+。也可以将本仓库完整放入你的 agent 支持的 skills 目录，保持目录名为 `vw`：
 
 ```bash
-git clone https://github.com/weaigc/dynamic-workflow.git <你的skills目录>/dynamic-workflow
+git clone https://github.com/weaigc/dynamic-workflow.git <你的skills目录>/vw
 ```
 
 入口是 `SKILL.md`，运行脚本是 `scripts/dw.cjs`。请保留这两个文件的相对位置。
@@ -25,7 +25,7 @@ git clone https://github.com/weaigc/dynamic-workflow.git <你的skills目录>/dy
 先将 `DW_CLI` 设为该 skill 内脚本的绝对路径，再切换到目标项目目录执行：
 
 ```bash
-export DW_CLI="/absolute/path/to/dynamic-workflow/scripts/dw.cjs"
+export DW_CLI="/absolute/path/to/vw/scripts/dw.cjs"
 node "$DW_CLI" --help
 node "$DW_CLI" create "你的任务描述" --json
 node "$DW_CLI" doctor workflow.md --json
@@ -46,7 +46,7 @@ node "$DW_CLI" run workflow.md --json
 ## 升级到 2.0.0
 
 - 通过提交必须在 `--context` 中提供节点声明的 `outputs`；缺少 `inputs` 会阻止派发。失败提交仍可省略产物和输出。
-- 并行槽位编号稳定，只重试失败或证据失效的槽位；复用成功结果前校验封存哈希，保留历史记录。`slotResults` 提供按槽位排序的汇总。
+- 并行子任务从 1 开始显示，重试时编号稳定。只重试失败或证据失效的子任务；复用成功结果前校验封存哈希，保留历史记录。`slotResults` 提供按子任务编号排序的汇总。
 - `requiredText` 支持工作流定义的必备证据；提交和推进都会检查。会话更新使用锁和原子写入。
 - 验证命令使用精确白名单，不再支持 `node`、`python3`、`find`、`jq` 或绝对可执行文件路径。请在获授权的工作环境中执行项目测试，再提交日志作为证据。
 
