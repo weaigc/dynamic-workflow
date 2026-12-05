@@ -7758,8 +7758,8 @@ async function writeFlowImage(workflow, display) {
   const viz = await instance();
   const svg = viz.renderString({
     directed: true,
-    graphAttributes: { bgcolor: "white", pad: 0.2, ranksep: 0.55 },
-    nodeAttributes: { style: "filled,rounded", fontname: "sans-serif", margin: "0.2,0.12" },
+    graphAttributes: { bgcolor: "white", pad: 0.06, ranksep: 0.28, nodesep: 0.2 },
+    nodeAttributes: { style: "filled,rounded", fontname: "sans-serif", margin: "0.10,0.06", width: 0, height: 0 },
     edgeAttributes: { color: "#64748b", fontname: "sans-serif" },
     nodes,
     edges
@@ -7784,7 +7784,7 @@ function graphLabel(text) {
   let width = 0;
   function flush() {
     const escaped = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\\/g, "&#92;");
-    rows.push(`<TR><TD ALIGN="LEFT" WIDTH="${width + 8}" HEIGHT="21">${escaped}</TD></TR>`);
+    rows.push(`<TR><TD ALIGN="LEFT" WIDTH="${/[^\x20-\x7e·]/u.test(line) ? width + 2 : 0}">${escaped}</TD></TR>`);
     line = "";
     width = 0;
   }
